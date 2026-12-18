@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sensorStatus, headStatus, hints, actionList, actionCall, findTrips, level, deltaText, stations, fuelPick, fuelList, splitPrice, rainText, kw, clock } from '../src/logic.js';
+import { calendarList, nextEvents, dayLabel, wasteHint, wasteFromCalendar, sensorStatus, headStatus, hints, actionList, actionCall, findTrips, level, deltaText, stations, fuelPick, fuelList, splitPrice, rainText, kw, clock } from '../src/logic.js';
 import { makeHass, CONFIG, NOW } from './fixture.mjs';
 
 const now = NOW.getTime();
+const ymd = (x) => { const d = new Date(x); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const rowsOf = (h) => CONFIG.sensors.map((s) => ({ ...s, st: sensorStatus(s.entity, h.states[s.entity], now) }));
 
 test('Tür zu, Bewegung jetzt, Klingel als Zeit', () => {
@@ -25,8 +26,10 @@ test('Kopf: offen schlägt Bewegung, Klingel schlägt alles', () => {
 });
 
 test('Hinweise: Müll morgen und Wäsche-Endzeit', () => {
+  assert.equal(wasteHint([{ name: 'Papier', days: 3 }, { name: 'Bio', days: 3 }], now).text, 'Müll Mo: Papier, Bio');
+  assert.equal(wasteFromCalendar([{ summary: 'Rest', start: { date: '2026-12-19' } }], now)[0].days, 1);
   const t = hints(makeHass(), CONFIG, now).map((x) => x.text);
-  assert.deepEqual(t, ['Morgen: Gelbe Tonne', 'Wäsche fertig 14:20']);
+  assert.deepEqual(t, ['Müll morgen: Gelbe Tonne', 'Wäsche fertig 14:20']);
 });
 
 test('Knöpfe: Vorgaben nach vorhandenen Entitäten, Aufrufe', () => {
@@ -81,4 +84,17 @@ test('Tanken: drei günstigste geöffnete, Favorit immer dabei', () => {
   assert.deepEqual(fuelList(st, 'Lindenallee', 2).map((s) => [s.name, s.fav]), [['Aral', false], ['Q1', true]]);
   assert.deepEqual(fuelList(st, 'Lindenallee', 1).map((s) => s.name), ['Aral', 'Q1']);
   assert.deepEqual(fuelList(st, 'Ringstr', 2).map((s) => s.name), ['Aral', 'Q1', 'Shell']);
+});
+
+test('Termine: nächste 3 über alle Kalender, Müllkalender ausgenommen', () => {
+  const h = makeHass();
+  const cals = calendarList(h, CONFIG);
+  assert.deepEqual(cals.map((c) => c.entity), ['calendar.arbeit', 'calendar.familie']);
+  const d = (n, hh) => { const x = new Date(now); x.setDate(x.getDate() + n); x.setHours(hh, 0, 0, 0); return x.toISOString(); };
+  const ev = nextEvents([
+    { cal: { name: 'A' }, events: [{ summary: 'vorbei', start: { dateTime: d(0, 8) }, end: { dateTime: d(0, 9) } }, { summary: 'läuft', start: { dateTime: d(0, 10) }, end: { dateTime: d(0, 11) } }] },
+    { cal: { name: 'B' }, events: [{ summary: 'morgen', start: { dateTime: d(1, 8) }, end: { dateTime: d(1, 9) } }, { summary: 'später', start: { dateTime: d(5, 8) } }, { summary: 'heute ganztägig', start: { date: ymd(d(0, 12)) }, end: { date: ymd(d(1, 12)) } }] },
+  ], now, 3);
+  assert.deepEqual(ev.map((e) => e.title), ['heute ganztägig', 'läuft', 'morgen']);
+  assert.equal(dayLabel(new Date(now + 86400000), now), 'Morgen');
 });

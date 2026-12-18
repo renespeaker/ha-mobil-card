@@ -1,10 +1,10 @@
 import {
   HOUR, hhmm, clock, usable, eventTime, sensorStatus, headStatus, sensorList, hints, actionList, actionOn, actionCall,
   findTrips, buildProfile, typicalAt, level, deltaText, minutes, FUELS, stations, fuelPick, fuelList, splitPrice, euro,
-  rainText, CONDITIONS, kw, kwText,
+  rainText, CONDITIONS, kw, kwText, wasteFromCalendar, calendarList, nextEvents, dayLabel,
 } from './logic.js';
 
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const TAG = 'ha-mobil-card';
 
 const I = {
@@ -114,6 +114,15 @@ h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font
 .act.on svg,.act.on ha-icon{color:var(--accent-ink)}
 .act.ask{box-shadow:inset 0 0 0 1.5px var(--text)}
 .act.done{box-shadow:inset 0 0 0 1.5px var(--good)}
+/* Termine */
+.ev{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.ev:first-child{border-top:0;padding-top:2px}
+.ev .when{width:74px;flex:none}
+.ev .when b{font-size:13.5px;font-weight:700;display:block}
+.ev .when small{font-size:12px;color:var(--muted)}
+.ev .n{flex:1;min-width:0}
+.ev .n b{font-size:14.5px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .n small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Fahrzeit */
 .trip{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
 .trip:first-child{border-top:0;padding-top:2px}
@@ -231,7 +240,7 @@ class HaMobilCard extends HTMLElement {
 
   connectedCallback() {
     if (this._hass && this._config && !this._built) this._build();
-    this._tick = setInterval(() => { this._refreshPictures(); this._queue(); if (Date.now() - (this._loaded || 0) > 30 * 60000) this._kick(); }, 30000);
+    this._tick = setInterval(() => { this._refreshPictures(); this._queue(); if (Date.now() - (this._loaded || 0) > 30 * 60000) this._kick(); else if (Date.now() - (this._evLoaded || 0) > 10 * 60000) { this._evLoaded = Date.now(); this._loadEvents(); } }, 30000);
     this._onHash = () => { if (/klingel/i.test(location.hash)) this._openOver('ring'); };
     window.addEventListener('hashchange', this._onHash);
     if (/klingel/i.test(location.hash)) setTimeout(() => this._openOver('ring'), 300);
@@ -279,13 +288,14 @@ class HaMobilCard extends HTMLElement {
         ${cams.length ? `<div class="duo n${cams.length}">${cams.map((cam, i) => `<div class="cam" data-cam="${i}"><span class="tag">${esc(String(cam.name || '').toUpperCase())}</span><span class="ts" id="cts${i}"></span></div>`).join('')}</div>` : ''}
       </div>` : cams.length ? `<div class="c"><h3>Kameras</h3><div class="duo n${cams.length}" style="margin-top:0">${cams.map((cam, i) => `<div class="cam" data-cam="${i}"><span class="tag">${esc(String(cam.name || '').toUpperCase())}</span><span class="ts" id="cts${i}"></span></div>`).join('')}</div></div>` : '',
       actions: this._actions.length ? `<div class="c"><h3>Schnell<span class="r">antippen</span></h3><div class="acts">${this._actions.map((a, i) => `<button class="act" data-act="${i}" style="${a.wide ? 'grid-column:span 2' : ''}">${icon(a.icon, a.entity ? 'bulb' : 'power')}<span data-lbl>${esc(a.name || a.entity || '')}</span></button>`).join('')}</div></div>` : '',
+      events: c.events === false ? '' : `<div class="c" id="evc" hidden><h3>Termine<span class="r">alle Kalender</span></h3><div id="evrows"></div></div>`,
       sensors: this._sensors.length ? `<div class="c"><h3>Türen &amp; Bewegung<span class="r" id="sall"></span></h3><div class="grid2" id="srows"></div></div>` : '',
       trips: c.trips === false ? '' : `<div class="c" id="tripc" hidden><h3>Fahrzeit ab Home<span class="r">jetzt · zu üblich</span></h3><div id="trows"></div></div>`,
       fuel: c.fuel === false ? '' : `<div class="c" id="fuelc" hidden><h3 id="fuelh"></h3><div class="fuel" id="frows"></div><div class="hint" id="fhint"></div></div>`,
       weather: c.weather === false ? '' : `<div class="c" id="wxc" hidden><h3>Wetter<span class="r">Regen 12 Std.</span></h3><div class="wx"><div id="wxi"></div><div class="t num" id="wxt"></div><p id="wxs"></p></div><div class="rain" id="wxr"></div><div class="rx"><span>jetzt</span><span>+6 Std.</span><span>+12 Std.</span></div></div>`,
       energy: c.energy ? `<div class="c"><h3>Energie<span class="r" id="enr"></span></h3><div class="en" id="enrows"></div></div>` : '',
     };
-    const order = Array.isArray(c.order) ? c.order : ['door', 'actions', 'sensors', 'trips', 'fuel', 'weather', 'energy'];
+    const order = Array.isArray(c.order) ? c.order : ['door', 'actions', 'events', 'sensors', 'trips', 'fuel', 'weather', 'energy'];
 
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="wrap">
       <div class="c"><div class="head"><div class="badge" id="badge"></div><div class="htxt"><div class="ttl" id="ttl"></div><div class="sub" id="sub"></div></div>
@@ -306,7 +316,7 @@ class HaMobilCard extends HTMLElement {
     const root = this.shadowRoot;
     const $ = (id) => root.getElementById(id);
     this._el = {};
-    for (const id of ['badge', 'ttl', 'sub', 'tdate', 'tclock', 'chips', 'dring', 'dlight', 'srows', 'sall', 'tripc', 'trows', 'fuelc', 'fuelh', 'frows', 'fhint', 'wxc', 'wxi', 'wxt', 'wxs', 'wxr', 'enrows', 'enr', 'over', 'ocam', 'otitle', 'osub', 'slide', 'knob', 'slbl', 'olight']) this._el[id] = $(id);
+    for (const id of ['badge', 'ttl', 'sub', 'tdate', 'tclock', 'chips', 'dring', 'dlight', 'srows', 'sall', 'tripc', 'trows', 'fuelc', 'fuelh', 'frows', 'fhint', 'wxc', 'wxi', 'wxt', 'wxs', 'wxr', 'enrows', 'enr', 'evc', 'evrows', 'over', 'ocam', 'otitle', 'osub', 'slide', 'knob', 'slbl', 'olight']) this._el[id] = $(id);
     this._cams = { door };
     cams.forEach((cam, i) => (this._cams[i] = cam));
     root.querySelectorAll('.wrap [data-cam]').forEach((box) => this._mount(box, this._cams[box.dataset.cam], { live: box.dataset.cam === 'door' ? door.live !== false : !!this._cams[box.dataset.cam].live }));
@@ -495,6 +505,8 @@ class HaMobilCard extends HTMLElement {
     this._loaded = Date.now();
     this._loadStats();
     this._subscribeForecast();
+    this._loadWaste();
+    this._loadEvents();
   }
 
   async _loadStats() {
@@ -509,6 +521,41 @@ class HaMobilCard extends HTMLElement {
       this._queue();
     } catch (e) {
       console.warn(`${TAG}: Statistik nicht geladen`, e);
+    }
+  }
+
+  async _loadEvents() {
+    if (this._config.events === false || !this._hass.callApi) return;
+    const cals = calendarList(this._hass, this._config);
+    if (!cals.length) return;
+    const from = new Date(this._now() - 12 * HOUR);
+    const to = new Date(this._now() + 60 * 24 * HOUR);
+    const q = `start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`;
+    const res = await Promise.all(cals.map(async (cal) => {
+      const st = this._hass.states[cal.entity];
+      const name = cal.name || (st && st.attributes && st.attributes.friendly_name) || cal.entity;
+      try {
+        return { cal: { ...cal, name }, events: await this._hass.callApi('GET', `calendars/${cal.entity}?${q}`) };
+      } catch (e) {
+        return { cal: { ...cal, name }, events: [] };
+      }
+    }));
+    this._events = res;
+    this._queue();
+  }
+
+  async _loadWaste() {
+    const id = this._config.waste_calendar;
+    if (!id || !this._hass.callApi) return;
+    const from = new Date();
+    from.setHours(0, 0, 0, 0);
+    const to = new Date(from.getTime() + 35 * 24 * HOUR);
+    try {
+      const raw = await this._hass.callApi('GET', `calendars/${id}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+      this._waste = wasteFromCalendar(raw, this._now());
+      this._queue();
+    } catch (e) {
+      console.warn(`${TAG}: Müllkalender nicht lesbar`, e);
     }
   }
 
@@ -563,7 +610,7 @@ class HaMobilCard extends HTMLElement {
     e.badge.innerHTML = svg(hs.tone === 'ring' ? I.bell : hs.tone === 'bad' ? I.warn : hs.tone === 'motion' ? I.walk : I.house);
     e.ttl.textContent = hs.title;
     e.sub.textContent = hs.sub || (door.name ? `niemand an der ${door.name}` : '');
-    e.chips.innerHTML = hints(h, c, now).map((x) => `<span class="pill ${x.tone}">${icon(x.icon, 'info')}${esc(x.text)}</span>`).join('');
+    e.chips.innerHTML = hints(h, c, now, this._waste).map((x) => `<span class="pill ${x.tone}">${icon(x.icon, 'info')}${esc(x.text)}</span>`).join('');
 
     // Kameras klein: Bewegung
     (c.cameras || []).slice(0, 2).forEach((cam, i) => {
@@ -578,10 +625,21 @@ class HaMobilCard extends HTMLElement {
     // Knöpfe
     this.shadowRoot.querySelectorAll('[data-act]').forEach((b) => b.classList.toggle('on', actionOn(h, this._actions[Number(b.dataset.act)])));
 
+    this._updEvents(now);
     this._updTrips(now);
     this._updFuel();
     this._updWeather(now);
     this._updEnergy();
+  }
+
+  _updEvents(now) {
+    const e = this._el;
+    if (!e.evc) return;
+    const n = Number((this._config.events || {}).count) || 3;
+    const list = this._events ? nextEvents(this._events, now, n) : [];
+    e.evc.hidden = !list.length;
+    e.evrows.innerHTML = list.map((ev) => `<div class="ev"><div class="when"><b>${esc(dayLabel(ev.start, now))}</b><small class="num">${ev.allDay ? 'ganztägig' : ev.running ? `bis ${hhmm(ev.end)}` : hhmm(ev.start)}</small></div>
+      <div class="n"><b>${esc(ev.title)}</b><small>${esc([ev.where, ev.cal].filter(Boolean).join(' · '))}</small></div></div>`).join('');
   }
 
   _updTrips(now) {

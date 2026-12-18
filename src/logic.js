@@ -113,7 +113,7 @@ const APPLIANCES = [
  * Hinweise für den Kopf: Endzeiten laufender Geräte (Home Connect: …_programm_endzeit / …_finish_time)
  * und eingetragene Hinweise (z. B. Müllabfuhr). Liefert [{ icon, text, tone }].
  */
-export function hints(hass, config, now) {
+export function hints(hass, config, now, extra) {
   const states = hass.states || {};
   const out = [];
   for (const h of (config.hints || []).map(toEntry).filter(Boolean)) {
@@ -130,6 +130,15 @@ export function hints(hass, config, now) {
     if (h.only && String(s.state) !== String(h.only)) continue;
     out.push({ icon: h.icon || 'info', text: h.name ? `${h.name}: ${s.state}` : String(s.state), tone: h.tone || 'accent' });
   }
+  const waste = [...(extra || [])];
+  for (const w of (config.waste || []).map(toEntry).filter(Boolean)) {
+    const s = states[w.entity];
+    if (!usable(s)) continue;
+    const days = wasteDays(s.state, s.attributes, now);
+    if (days !== null) waste.push({ name: w.name || (s.attributes || {}).friendly_name || w.entity, days });
+  }
+  const wh = wasteHint(waste, now, config.waste_days !== undefined ? Number(config.waste_days) : 7);
+  if (wh) out.unshift(wh);
   if (config.appliances !== false) {
     for (const [id, s] of Object.entries(states)) {
       if (!/^sensor\..*(programm_endzeit|finish_time|program_finish_time|endzeit)$/.test(id)) continue;
@@ -140,6 +149,99 @@ export function hints(hass, config, now) {
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------- Müllabfuhr (wie ha-start2-card)
+
+const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+
+/** Tage bis zur Abholung: Attribut daysTo, Zahl, Datum oder Text wie „morgen“ / „in 5 Tagen“. */
+export function wasteDays(state, attributes, now) {
+  const today = startOfDay(now);
+  const diff = (d) => Math.round((startOfDay(d) - today) / 86400000);
+  const a = attributes && attributes.daysTo;
+  if (a !== undefined && a !== null && a !== '' && Number.isFinite(Number(a))) return Number(a);
+  const t = String(state === undefined || state === null ? '' : state).trim();
+  if (/^\d{1,3}$/.test(t)) return Number(t);
+  let m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return diff(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  m = t.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (m) return diff(new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+  if (/übermorgen/i.test(t)) return 2;
+  if (/heute|today/i.test(t)) return 0;
+  if (/morgen|tomorrow/i.test(t)) return 1;
+  m = t.match(/in\s+(\d{1,3})\s+(tag|day)/i);
+  if (m) return Number(m[1]);
+  return null;
+}
+
+/** Kalendereinträge (REST calendars/…) → [{ name, days }]. */
+export function wasteFromCalendar(raw, now) {
+  const today = startOfDay(now);
+  const out = [];
+  for (const e of raw || []) {
+    const p = e.start || {};
+    const d = p.date ? new Date(...p.date.split('-').map((x, i) => (i === 1 ? Number(x) - 1 : Number(x)))) : p.dateTime ? new Date(p.dateTime) : typeof p === 'string' ? new Date(p) : null;
+    if (!d || Number.isNaN(d.getTime())) continue;
+    out.push({ name: e.summary || 'Müll', days: Math.round((startOfDay(d) - today) / 86400000) });
+  }
+  return out;
+}
+
+/** Nächste Abholung als Hinweis: „Müll heute/morgen/Mi: Gelbe Tonne, Papier“. */
+export function wasteHint(items, now, maxDays = 7) {
+  const list = (items || []).filter((x) => Number.isFinite(x.days) && x.days >= 0 && x.days <= maxDays);
+  if (!list.length) return null;
+  const first = Math.min(...list.map((x) => x.days));
+  const names = [...new Set(list.filter((x) => x.days === first).map((x) => x.name))];
+  const d = new Date(now + first * 86400000);
+  const when = first === 0 ? 'heute' : first === 1 ? 'morgen' : ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()];
+  return { icon: 'trash', text: `Müll ${when}: ${names.join(', ')}`, tone: first === 0 ? 'bad' : first === 1 ? 'accent' : '' };
+}
+
+// ---------------------------------------------------------------- Termine
+
+/** Kalender für „Termine“: eingetragen, sonst alle calendar.* außer dem Müllkalender. */
+export function calendarList(hass, config) {
+  const c = config.events || {};
+  if (Array.isArray(c.calendars) && c.calendars.length) return c.calendars.map(toEntry).filter((e) => e && e.entity);
+  const skip = new Set([config.waste_calendar, ...((c.exclude || []).map(String))].filter(Boolean));
+  return Object.keys(hass.states || {}).filter((id) => id.startsWith('calendar.') && !skip.has(id)).sort().map((entity) => ({ entity }));
+}
+
+const evTime = (p) => {
+  if (!p) return null;
+  if (typeof p === 'string') p = p.length <= 10 ? { date: p } : { dateTime: p };
+  if (p.dateTime) return { d: new Date(p.dateTime), allDay: false };
+  if (p.date) { const [y, m, d] = p.date.split('-').map(Number); return { d: new Date(y, m - 1, d), allDay: true }; }
+  return null;
+};
+
+/** Einträge aller Kalender zusammenführen; die nächsten count, laufende zuerst. */
+export function nextEvents(byCal, now, count = 3) {
+  const out = [];
+  for (const { cal, events } of byCal) {
+    for (const e of events || []) {
+      const s = evTime(e.start);
+      if (!s) continue;
+      const en = evTime(e.end);
+      const end = en ? en.d : s.d;
+      if (end.getTime() <= now && !(s.allDay && end.getTime() === s.d.getTime() && startOfDay(now).getTime() === s.d.getTime())) continue;
+      out.push({ title: e.summary || '(ohne Titel)', where: e.location || '', start: s.d, end, allDay: s.allDay, cal: cal.name || '', running: s.d.getTime() <= now });
+    }
+  }
+  const seen = new Set();
+  return out.sort((a, b) => a.start - b.start || a.allDay - b.allDay)
+    .filter((e) => { const k = `${e.title}|${+e.start}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, count);
+}
+
+/** „Heute“, „Morgen“, „Mo 21.12.“ */
+export function dayLabel(d, now) {
+  const diff = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
+  if (diff <= 0) return 'Heute';
+  if (diff === 1) return 'Morgen';
+  return `${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`;
 }
 
 // ---------------------------------------------------------------- Schnell-Knöpfe

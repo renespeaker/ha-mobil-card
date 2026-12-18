@@ -1,6 +1,7 @@
 // Beispieldaten: ausgedachtes Haus in „Musterstadt“ (Namen, Orte, Preise und Zeiten erfunden).
 export const NOW = new Date('2026-12-18T10:16:00+01:00');
 const HOUR = 3600000;
+const ymd = (x) => { const d = new Date(x); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const iso = (ms) => new Date(ms).toISOString();
 
 const scene = (sky, ground, door) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="${sky}"/><rect y="120" width="320" height="60" fill="${ground}"/>${door ? '<rect x="130" y="30" width="60" height="110" fill="#2e3236"/><rect x="135" y="35" width="50" height="102" fill="#3d4348"/><circle cx="176" cy="88" r="3" fill="#c9b27a"/><rect x="40" y="40" width="44" height="60" fill="#56636b"/><rect x="236" y="40" width="44" height="60" fill="#56636b"/>' : ''}</svg>`)}`;
@@ -32,7 +33,8 @@ export const CONFIG = {
     { name: 'Gartenlicht', icon: 'bulb', entity: 'light.garten' },
     { name: 'Abwesend', icon: 'away', entity: 'input_boolean.abwesend', wide: true },
   ],
-  hints: [{ entity: 'sensor.abfall_gelbe_tonne', name: 'Gelbe Tonne' }],
+  waste: [{ entity: 'sensor.abfall_gelbe_tonne', name: 'Gelbe Tonne' }, { entity: 'sensor.abfall_papier', name: 'Papier' }],
+  waste_calendar: 'calendar.muell',
   fuel: { favorite: 'Lindenallee', fuel: 'e10', liters: 60, count: 3 },
   energy: { pv: 'sensor.pv_leistung', house: 'sensor.hausverbrauch', battery: 'sensor.speicher_ladestand', grid: 'sensor.netz_leistung' },
 };
@@ -61,6 +63,7 @@ export function makeHass({ dark = false, open = false } = {}) {
   add('binary_sensor.garten_links_bewegung', 'on', { device_class: 'motion' }, 60000);
   add('binary_sensor.garten_rechts_bewegung', 'off', { device_class: 'motion' }, 40 * 60000);
   add('sensor.abfall_gelbe_tonne', 'morgen', { daysTo: 1 });
+  add('sensor.abfall_papier', 'in 6 Tagen');
   add('sensor.waschmaschine_programm_endzeit', iso(t + 4 * HOUR + 4 * 60000), { device_class: 'timestamp' });
   // Fahrzeit
   [['sensor.waze_home_schule', 'Waze Home Schule', 12, 3.1, 'Ringstraße', 12],
@@ -77,6 +80,16 @@ export function makeHass({ dark = false, open = false } = {}) {
   // Wetter
   add('weather.musterstadt', 'partlycloudy', { temperature: 6.2, apparent_temperature: 3.1 });
   const fc = Array.from({ length: 14 }, (_, i) => ({ datetime: iso(t - (t % HOUR) + i * HOUR), temperature: 6 + Math.sin(i / 3) * 2, precipitation: [0, 0, 0, 0.2, 0.8, 1.4, 0.9, 0.3, 0, 0, 0, 0, 0, 0][i], condition: 'cloudy' }));
+  // Kalender
+  add('calendar.familie', 'off', { friendly_name: 'Familie' });
+  add('calendar.arbeit', 'off', { friendly_name: 'Arbeit' });
+  add('calendar.muell', 'on', { friendly_name: 'Müll' });
+  const day = (n, h, m = 0) => { const d = new Date(t); d.setDate(d.getDate() + n); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const cal = {
+    'calendar.familie': [{ summary: 'Elternabend', location: 'Schule', start: { dateTime: day(0, 19, 30) }, end: { dateTime: day(0, 21) } }, { summary: 'Oma Geburtstag', start: { date: ymd(day(2, 12)) }, end: { date: ymd(day(3, 12)) } }],
+    'calendar.arbeit': [{ summary: 'Team-Termin', start: { dateTime: day(0, 9) }, end: { dateTime: day(0, 10) } }, { summary: 'Zahnarzt', location: 'Praxis Mitte', start: { dateTime: day(1, 8, 15) }, end: { dateTime: day(1, 9) } }],
+    'calendar.muell': [{ summary: 'Gelbe Tonne', start: { date: ymd(day(1, 12)) }, end: { date: ymd(day(2, 12)) } }],
+  };
   // Energie
   add('sensor.pv_leistung', 3200, { unit_of_measurement: 'W' });
   add('sensor.hausverbrauch', 900, { unit_of_measurement: 'W' });
@@ -97,6 +110,7 @@ export function makeHass({ dark = false, open = false } = {}) {
     config: { latitude: 51.0, longitude: 10.0, location_name: 'Musterstadt' },
     calls,
     callService: async (domain, service, data, target) => { calls.push({ domain, service, data, target }); },
+    callApi: async (method, path) => cal[decodeURIComponent(path).split('?')[0].replace('calendars/', '')] || [],
     callWS: async (msg) => (msg.type === 'recorder/statistics_during_period' ? stats : null),
     connection: { subscribeMessage: async (cb) => { setTimeout(() => cb({ forecast: fc }), 0); return () => {}; } },
   };
