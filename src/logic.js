@@ -57,6 +57,8 @@ export function eventTime(state) {
  */
 export function sensorStatus(id, state, now, { kind, recentMs = 5 * 60000 } = {}) {
   const k = sensorKind(id, state, kind);
+  // Ereignis ohne bisherigen Zeitpunkt (z. B. noch nie geklingelt): kein Fehler, nur „–“.
+  if (k === 'event' && state && String(state.state).toLowerCase() === 'unknown') return { kind: k, tone: 'none', text: '–', active: false, since: null };
   if (!state || !usable(state)) return { kind: k, tone: 'warn', text: 'nicht erreichbar', active: false, since: null };
   const since = Date.parse(state.last_changed);
   if (k === 'event') {
@@ -84,8 +86,10 @@ export function headStatus(rows, { ringAt = null, now, ringInSub = false }) {
   if (ringFresh) return { tone: 'ring', title: 'Es hat geklingelt', sub: `${hhmm(new Date(ringAt))}${open.length ? ` · ${open.map((r) => r.name).join(', ')} offen` : ''}` };
   if (open.length) return { tone: 'bad', title: open.length === 1 ? `${open[0].name} offen` : `${open.length}× offen`, sub: sub(open.length > 1 ? open.map((r) => r.name).join(', ') : moving.length ? `Bewegung ${moving.map((r) => r.name).join(', ')}` : '') };
   if (moving.length) return { tone: 'motion', title: `Bewegung ${moving[0].name}`, sub: sub(rows.some((r) => r.st.kind === 'contact') ? 'Türen zu' : '') };
-  const base = rows.some((r) => r.st.kind === 'contact') ? 'Türen zu' : '';
-  return { tone: offline.length ? 'warn' : 'good', title: 'Alles ruhig', sub: sub([base, offline.length ? `${offline.length} Melder nicht erreichbar` : ''].filter(Boolean).join(' · ')) };
+  const contacts = rows.filter((r) => r.st.kind === 'contact');
+  const base = contacts.length && contacts.every((r) => r.st.text !== 'nicht erreichbar') ? 'Türen zu' : '';
+  const off = offline.length ? (offline.length <= 2 ? `${offline.map((r) => r.name).join(', ')} nicht erreichbar` : `${offline.length} Melder nicht erreichbar`) : '';
+  return { tone: offline.length ? 'warn' : 'good', title: 'Alles ruhig', sub: sub([base, off].filter(Boolean).join(' · ')) };
 }
 
 /** Melderliste: aus der Konfiguration, sonst aus Türstation und Kameras abgeleitet. */
@@ -218,8 +222,20 @@ export function findTrips(hass, config = {}) {
     return { id: e.entity, name: title, node: isNode(title), dist: Number.isFinite(dist) ? dist : Infinity, route: (s && s.attributes && s.attributes.route) || '' };
   });
   const manual = Array.isArray(t.entities) && t.entities.length;
+  if (!manual && Array.isArray(t.include) && t.include.length) {
+    // Ziele nach Namen wählen, in der eingetragenen Reihenfolge (Groß/klein egal, erst genau, dann Teiltext).
+    const norm = (x) => String(x).toLowerCase().trim();
+    const used = new Set();
+    const out = [];
+    for (const want of t.include) {
+      const w = norm(want);
+      const hit = rows.find((r) => !used.has(r.id) && norm(r.name) === w) || rows.find((r) => !used.has(r.id) && norm(r.name).includes(w));
+      if (hit) { used.add(hit.id); out.push(hit); }
+    }
+    return out.slice(0, Number(t.count) || out.length);
+  }
   const pick = manual ? rows : rows.filter((r) => !r.node).sort((a, b) => a.dist - b.dist || a.name.localeCompare(b.name, 'de'));
-  return pick.slice(0, Number(t.count) || 3);
+  return pick.slice(0, Number(t.count) || (manual ? rows.length : 3));
 }
 
 export const weekday = (d) => (d.getDay() + 6) % 7;
@@ -340,6 +356,20 @@ export function fuelPick(list, favorite) {
   const pool = valid.filter((s) => s.open !== false && (!fav || s.id !== fav.id));
   const cheap = pool.length ? pool.reduce((a, b) => (b.price < a.price ? b : a)) : null;
   return { fav, cheap };
+}
+
+/**
+ * Die count günstigsten geöffneten Tankstellen, nach Preis; die Lieblingstankstelle ist immer dabei
+ * (steht sie nicht unter den günstigsten, kommt sie ans Ende). [{ ...station, fav, rank }]
+ */
+export function fuelList(list, favorite, count = 3) {
+  const valid = list.filter((s) => s.price !== null);
+  const { fav } = fuelPick(list, favorite);
+  const open = valid.filter((s) => s.open !== false).sort((a, b) => a.price - b.price);
+  const top = open.slice(0, Math.max(1, count));
+  const out = top.map((s, i) => ({ ...s, fav: !!fav && s.id === fav.id, rank: i + 1 }));
+  if (fav && !out.some((s) => s.fav)) out.push({ ...fav, fav: true, rank: open.indexOf(fav) + 1 || null });
+  return out;
 }
 
 // ---------------------------------------------------------------- Wetter

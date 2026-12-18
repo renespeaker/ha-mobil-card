@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sensorStatus, headStatus, hints, actionList, actionCall, findTrips, level, deltaText, stations, fuelPick, splitPrice, rainText, kw, clock } from '../src/logic.js';
+import { sensorStatus, headStatus, hints, actionList, actionCall, findTrips, level, deltaText, stations, fuelPick, fuelList, splitPrice, rainText, kw, clock } from '../src/logic.js';
 import { makeHass, CONFIG, NOW } from './fixture.mjs';
 
 const now = NOW.getTime();
@@ -60,4 +60,25 @@ test('Wetter-Satz, Leistung, Uhrzeit', () => {
   assert.match(rainText(fc([0, 0, 0]), now), /^Trocken bis/);
   assert.equal(kw({ state: '3200', attributes: { unit_of_measurement: 'W' } }), 3.2);
   assert.equal(clock(now - 24 * H, now), 'gestern 10:16');
+});
+
+test('Ereignis ohne Zeitpunkt ist kein Fehler; offline Türen werden genannt', () => {
+  assert.equal(sensorStatus('image.tuer_letzte_bewegung', { state: 'unknown', attributes: {} }, now).text, '–');
+  const rows = [
+    { name: 'Terrassentür', st: sensorStatus('binary_sensor.a', { state: 'unavailable', attributes: { device_class: 'door' } }, now) },
+    { name: 'Garagentor', st: sensorStatus('binary_sensor.b', { state: 'unavailable', attributes: { device_class: 'door' } }, now) },
+  ];
+  assert.equal(headStatus(rows, { now }).sub, 'Terrassentür, Garagentor nicht erreichbar');
+});
+
+test('Fahrzeit: Ziele nach Namen in fester Reihenfolge', () => {
+  const t = findTrips(makeHass(), { trips: { include: ['Flughafen', 'schule', 'Gibt es nicht'] } });
+  assert.deepEqual(t.map((x) => x.name), ['Flughafen', 'Schule']);
+});
+
+test('Tanken: drei günstigste geöffnete, Favorit immer dabei', () => {
+  const st = stations(makeHass(), 'e10');
+  assert.deepEqual(fuelList(st, 'Lindenallee', 2).map((s) => [s.name, s.fav]), [['Aral', false], ['Q1', true]]);
+  assert.deepEqual(fuelList(st, 'Lindenallee', 1).map((s) => s.name), ['Aral', 'Q1']);
+  assert.deepEqual(fuelList(st, 'Ringstr', 2).map((s) => s.name), ['Aral', 'Q1', 'Shell']);
 });
