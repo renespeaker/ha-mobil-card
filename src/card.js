@@ -4,7 +4,7 @@ import {
   rainText, CONDITIONS, kw, kwText,
 } from './logic.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const TAG = 'ha-mobil-card';
 
 const I = {
@@ -314,7 +314,8 @@ class HaMobilCard extends HTMLElement {
   _mount(box, cam, { live = true, muted = true } = {}) {
     if (!cam) return null;
     let el = null;
-    if (live && customElements.get('webrtc-camera') && (cam.stream || cam.camera)) {
+    // Nur ein go2rtc-Name, kein Bild aus Home Assistant: dann immer über WebRTC.
+    if ((live || !(cam.camera || cam.image)) && customElements.get('webrtc-camera') && (cam.stream || cam.camera)) {
       el = document.createElement('webrtc-camera');
       try {
         const cfg = { type: 'custom:webrtc-camera', muted, ui: false, intersection: 0, style: WEBRTC_STYLE };

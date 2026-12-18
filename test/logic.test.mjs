@@ -61,3 +61,12 @@ test('Wetter-Satz, Leistung, Uhrzeit', () => {
   assert.equal(kw({ state: '3200', attributes: { unit_of_measurement: 'W' } }), 3.2);
   assert.equal(clock(now - 24 * H, now), 'gestern 10:16');
 });
+
+test('Ereignis ohne Zeitpunkt ist kein Fehler; offline Türen werden genannt', () => {
+  assert.equal(sensorStatus('image.tuer_letzte_bewegung', { state: 'unknown', attributes: {} }, now).text, '–');
+  const rows = [
+    { name: 'Terrassentür', st: sensorStatus('binary_sensor.a', { state: 'unavailable', attributes: { device_class: 'door' } }, now) },
+    { name: 'Garagentor', st: sensorStatus('binary_sensor.b', { state: 'unavailable', attributes: { device_class: 'door' } }, now) },
+  ];
+  assert.equal(headStatus(rows, { now }).sub, 'Terrassentür, Garagentor nicht erreichbar');
+});

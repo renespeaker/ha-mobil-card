@@ -57,6 +57,8 @@ export function eventTime(state) {
  */
 export function sensorStatus(id, state, now, { kind, recentMs = 5 * 60000 } = {}) {
   const k = sensorKind(id, state, kind);
+  // Ereignis ohne bisherigen Zeitpunkt (z. B. noch nie geklingelt): kein Fehler, nur „–“.
+  if (k === 'event' && state && String(state.state).toLowerCase() === 'unknown') return { kind: k, tone: 'none', text: '–', active: false, since: null };
   if (!state || !usable(state)) return { kind: k, tone: 'warn', text: 'nicht erreichbar', active: false, since: null };
   const since = Date.parse(state.last_changed);
   if (k === 'event') {
@@ -84,8 +86,10 @@ export function headStatus(rows, { ringAt = null, now, ringInSub = false }) {
   if (ringFresh) return { tone: 'ring', title: 'Es hat geklingelt', sub: `${hhmm(new Date(ringAt))}${open.length ? ` · ${open.map((r) => r.name).join(', ')} offen` : ''}` };
   if (open.length) return { tone: 'bad', title: open.length === 1 ? `${open[0].name} offen` : `${open.length}× offen`, sub: sub(open.length > 1 ? open.map((r) => r.name).join(', ') : moving.length ? `Bewegung ${moving.map((r) => r.name).join(', ')}` : '') };
   if (moving.length) return { tone: 'motion', title: `Bewegung ${moving[0].name}`, sub: sub(rows.some((r) => r.st.kind === 'contact') ? 'Türen zu' : '') };
-  const base = rows.some((r) => r.st.kind === 'contact') ? 'Türen zu' : '';
-  return { tone: offline.length ? 'warn' : 'good', title: 'Alles ruhig', sub: sub([base, offline.length ? `${offline.length} Melder nicht erreichbar` : ''].filter(Boolean).join(' · ')) };
+  const contacts = rows.filter((r) => r.st.kind === 'contact');
+  const base = contacts.length && contacts.every((r) => r.st.text !== 'nicht erreichbar') ? 'Türen zu' : '';
+  const off = offline.length ? (offline.length <= 2 ? `${offline.map((r) => r.name).join(', ')} nicht erreichbar` : `${offline.length} Melder nicht erreichbar`) : '';
+  return { tone: offline.length ? 'warn' : 'good', title: 'Alles ruhig', sub: sub([base, off].filter(Boolean).join(' · ')) };
 }
 
 /** Melderliste: aus der Konfiguration, sonst aus Türstation und Kameras abgeleitet. */
