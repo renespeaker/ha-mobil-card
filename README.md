@@ -1,29 +1,103 @@
 # Mobil-Karte fürs iPhone
 
-Eine Home-Assistant-Karte für unterwegs, gebaut fürs iPhone (iPhone 15, 16 und 17, 393 Punkte breit, hochkant). Sie zeigt nur, was man auf dem Handy wirklich braucht: Ist zu Hause alles ruhig, wer steht an der Tür, wie lange dauert die Fahrt, und ein paar Knöpfe für den schnellen Zugriff.
+Eine Home-Assistant-Karte für unterwegs, gebaut fürs iPhone hochkant (iPhone 15, 16, 17 mit 393 Punkten Breite, auf den Max-Modellen etwas breiter). Sie zeigt nur, was man auf dem Handy wirklich braucht: Ist zu Hause alles ruhig, wer steht an der Tür, wie lange dauert die Fahrt, und ein paar Knöpfe für den schnellen Zugriff.
 
-> **Stand: Entwurf.** Die Karte ist noch in Planung, es gibt noch keinen Code und keine Installation über HACS. Die Bilder zeigen den aktuellen Entwurf.
+<p>
+<img src="docs/vorschau.png" width="260" alt="Vorschau hell">
+<img src="docs/vorschau-dunkel.png" width="260" alt="Vorschau dunkel">
+<img src="docs/vorschau-klingel.png" width="260" alt="Klingel-Vollbild">
+</p>
 
-![Entwurf mit Beispieldaten, hell](docs/entwurf-hell.png)
-
-![Entwurf mit Beispieldaten, dunkel](docs/entwurf-dunkel.png)
-
-*Entwurf mit ausgedachten Beispieldaten; Kamerabilder sind Platzhalter.*
+*Vorschau mit ausgedachten Beispieldaten; Kamerabilder sind Platzhalter.*
 
 Gleiches Aussehen wie die Wall-Panel-Karten (`ha-start2-card`, `ha-weather-card`, `ha-cam-card` …): gleiche Kopfzeile, Farben, Schrift und Kartenecken, hell und dunkel.
 
-## Geplanter Inhalt
+## Inhalt
 
-- **Kopfzeile:** Statussatz („Alles ruhig“, „Terrassentür offen“), Datum und Uhrzeit, darunter Hinweise wie die nächste Müllabfuhr oder fertige Wäsche.
-- **Haustür:** Livebild mit Öffnen, Licht und Nachtsicht; darunter die weiteren Kameras klein.
-- **Schnell:** Rollläden auf und zu, alle Lichter aus, Außenlicht, Abwesend.
-- **Türen und Bewegung:** alle Melder auf einen Blick.
-- **Fahrzeit ab Home:** die wichtigsten Ziele mit Fahrzeit jetzt und Abweichung vom Üblichen.
-- **Tanken:** Lieblingstankstelle und günstigste in der Nähe, mit der besten Uhrzeit.
-- **Wetter:** Temperatur, Aussagesatz und Regen in den nächsten 60 Minuten.
-- **Energie:** PV, Hausverbrauch, Speicher und Netz.
-- **Klingel-Vollbild:** öffnet sich per Mitteilung; die Tür öffnet nur per Schieben, damit nichts aus Versehen in der Tasche passiert.
+- **Kopfzeile:** Aussage („Alles ruhig“, „Terrassentür offen“, „Bewegung Garten“, „Es hat geklingelt“), Datum und Uhrzeit, darunter Hinweise wie Müllabfuhr morgen oder „Wäsche fertig 14:20“ (Home Connect wird von selbst erkannt).
+- **Haustür:** Livebild mit Öffnen, Licht und Nachtsicht, darunter bis zu zwei weitere Kameras klein mit Bewegung.
+- **Schnell:** frei belegbare Knöpfe. Ohne Angabe: Rollläden zu/auf und alle Lichter aus, sofern es Rollläden und Lichter gibt. Knöpfe, die viel auf einmal schalten, brauchen ein zweites Antippen.
+- **Türen & Bewegung:** alle Melder auf einen Blick, offene Türen rot.
+- **Fahrzeit ab Home:** die drei nächsten Waze-Ziele (Autobahnkreuze ausgenommen), mit Abweichung vom Üblichen aus der Statistik der letzten 4 Wochen.
+- **Tanken:** Lieblingstankstelle und günstigste geöffnete (Tankerkönig), Preis für eine Tankfüllung.
+- **Wetter:** Temperatur, Aussagesatz („Ab 13:00 Regen“) und Regen der nächsten 12 Stunden.
+- **Energie:** PV, Haus, Speicher, Netz, wenn eingetragen.
+- **Klingel-Vollbild:** öffnet sich beim Klingeln, solange die Seite offen ist, oder über eine Mitteilung (siehe unten). Die Tür öffnet nur per Schieben, damit in der Tasche nichts aus Versehen passiert. Es schließt sich nach 60 Sekunden von selbst.
 
-## Datenquellen
+Was nichts zu zeigen hat, blendet die Karte aus (keine Waze-Sensoren → keine Fahrzeit usw.).
 
-Die Karte soll nur Entitäten aus Home Assistant lesen, die es schon gibt, zum Beispiel von den Integrationen, die auch die Wall-Panel-Karten nutzen (Waze-Fahrzeit, Tankerkönig, Wetter, Kameras über WebRTC). Zugangsdaten und Stream-Adressen gehören wie bei `ha-cam-card` nicht in die Karte.
+## Installation
+
+1. HACS → Benutzerdefinierte Repositories → `https://github.com/renespeaker/ha-mobil-card`, Typ „Dashboard“.
+2. `ha-mobil-card` installieren, Seite neu laden.
+3. Für Livebilder über go2rtc die Karte „WebRTC Camera“ aus HACS (wie bei `ha-cam-card`). Ohne sie zeigt die Karte das Bild von Home Assistant.
+
+## Ansicht fürs Handy
+
+Am besten ein eigenes Dashboard „Mobil“ mit einer Ansicht vom Typ **Panel**, dann füllt die Karte den Bildschirm. Beispiel: [`examples/mobil.yaml`](examples/mobil.yaml).
+
+```yaml
+type: panel
+title: Mobil
+path: mobil
+cards:
+  - type: custom:ha-mobil-card
+    door:
+      name: Haustür
+      camera: camera.haustuer
+      open: button.tuerstation_oeffnen      # Tür öffnen (nur per Schieben)
+      night: button.tuerstation_nachtsicht
+      light: light.eingang
+      doorbell: event.tuerstation_klingel     # oder image.*_letztes_klingeln
+    cameras:
+      - name: Garten
+        stream: garten                        # go2rtc-Name, keine Adresse mit Passwort
+        motion: binary_sensor.garten_bewegung
+    sensors:
+      - entity: binary_sensor.terrassentuer
+        name: Terrassentür
+```
+
+## Optionen
+
+| Option | Bedeutung |
+|---|---|
+| `theme` | `auto` (Standard, folgt Home Assistant), `light`, `dark` |
+| `door` | `name`, `camera` und/oder `stream`, `open`, `night`, `light`, `doorbell`, `popup` (Standard `true`), `popup_seconds` (60), `live` (`false` = Standbild statt Livebild) |
+| `cameras` | bis zu 2 Einträge mit `name`, `camera` oder `stream`, `motion`, `live` (Standard Standbild alle 10 s, spart Datenvolumen) |
+| `sensors` | Liste mit `entity`, `name`, optional `kind` (`contact`, `motion`, `event`). Ohne Angabe: Bewegungsmelder der Kameras |
+| `actions` | Liste mit `name`, `icon` (`mdi:…` oder `blind`, `blindup`, `off`, `bulb`, `away`), dazu `entity` (wird umgeschaltet bzw. gedrückt) oder `service` + `target`/`data`. `confirm: true/false` (Standard: bei `service` ja), `wide: true` = doppelt breit |
+| `hints` | Liste mit `entity`, `name`, `icon`. Sensoren mit Attribut `daysTo` (z. B. Waste Collection Schedule) erscheinen ab einem Tag vorher („Morgen: Gelbe Tonne“). `appliances: false` schaltet die Geräte-Endzeiten ab |
+| `trips` | `false` oder `entities` (Liste), `names`, `count` (Standard 3) |
+| `fuel` | `false` oder `fuel` (`e10`, `e5`, `diesel`), `favorite` (Text aus Name/Straße oder Entität), `liters` (60) |
+| `weather` | Wetter-Entität, Standard die erste `weather.*`; `false` blendet aus |
+| `energy` | `pv`, `house`, `battery` (%), `grid` (positiv = Bezug) |
+| `order` | Reihenfolge der Bereiche, Standard `[door, actions, sensors, trips, fuel, weather, energy]` |
+
+## Klingel als Mitteilung aufs iPhone
+
+Die Karte öffnet das Vollbild, wenn die Adresse auf `#klingel` endet. Mit der Home-Assistant-App:
+
+```yaml
+alias: Klingel aufs Handy
+triggers:
+  - trigger: state
+    entity_id: event.tuerstation_klingel
+actions:
+  - action: notify.mobile_app_MEIN_IPHONE
+    data:
+      title: Es hat geklingelt
+      message: Haustür
+      data:
+        url: /dashboard-mobil/mobil#klingel
+        push:
+          interruption-level: time-sensitive
+```
+
+## Entwickeln
+
+```bash
+npm test            # Logik-Tests
+npm run build       # dist/ha-mobil-card.js
+node test/preview.mjs   # Vorschaubilder in docs/ (Playwright)
+```

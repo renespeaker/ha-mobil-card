@@ -1,0 +1,58 @@
+# Beispiel: Ansicht „Mobil“ fürs iPhone. Entitäten an die eigenen anpassen.
+# Zugangsdaten nie hier eintragen: Kameras mit Passwort über go2rtc (/config/go2rtc.yaml) und hier nur den Namen.
+type: panel
+title: Mobil
+path: mobil
+icon: mdi:cellphone
+cards:
+  - type: custom:ha-mobil-card
+    theme: auto
+    door:
+      name: Haustür
+      camera: camera.haustuer
+      open: button.tuerstation_GERAETE_ID_relay_1
+      night: button.tuerstation_GERAETE_ID_ir
+      doorbell: image.tuerstation_GERAETE_ID_letztes_klingeln
+    cameras:
+      - name: Garten L
+        stream: garten_links
+        motion: binary_sensor.garten_links_bewegung
+      - name: Garten R
+        stream: garten_rechts
+        motion: binary_sensor.garten_rechts_bewegung
+    sensors:
+      - entity: binary_sensor.haustuer_kontakt
+        name: Haustür
+      - entity: binary_sensor.terrassentuer_kontakt
+        name: Terrassentür
+      - entity: binary_sensor.garagentor_kontakt
+        name: Garagentor
+      - entity: binary_sensor.garten_links_bewegung
+        name: Garten
+    actions:
+      - name: Rollläden zu
+        icon: blind
+        service: cover.close_cover
+        target: {entity_id: all}
+      - name: Rollläden auf
+        icon: blindup
+        service: cover.open_cover
+        target: {entity_id: all}
+      - name: Alle Lichter aus
+        icon: "off"
+        service: light.turn_off
+        target: {entity_id: all}
+      - name: Gartenlicht
+        icon: bulb
+        entity: light.garten
+    hints:
+      - entity: sensor.abfall_gelbe_tonne
+        name: Gelbe Tonne
+    fuel:
+      favorite: Lindenallee
+      liters: 60
+    # energy:
+    #   pv: sensor.pv_leistung
+    #   house: sensor.hausverbrauch
+    #   battery: sensor.speicher_ladestand
+    #   grid: sensor.netz_leistung

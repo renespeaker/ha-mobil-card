@@ -1,0 +1,379 @@
+// Reine Logik ohne DOM: Entitäten finden und auswerten. Wird mit card.js zu dist/ha-mobil-card.js gebündelt.
+
+export const HOUR = 3600000;
+const toMs = (t) => (typeof t === 'number' ? (t < 1e11 ? t * 1000 : t) : Date.parse(t));
+export const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const toEntry = (x) => (typeof x === 'string' ? { entity: x } : x && typeof x === 'object' ? { ...x, entity: x.entity || x.entity_id } : null);
+const BAD = new Set(['unavailable', 'unknown', '', 'none']);
+
+/** Ein Wert ist nutzbar (nicht unavailable/unknown). */
+export const usable = (s) => !!s && !BAD.has(String(s.state).toLowerCase());
+
+/** Uhrzeit oder „gestern 18:04“ / „Mo 18:04“ für ältere Zeitpunkte. */
+export function clock(ms, now) {
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  const n = new Date(now);
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 86400000);
+  if (diff === 0) return hhmm(d);
+  if (diff === 1) return `gestern ${hhmm(d)}`;
+  if (diff < 7) return `${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()]} ${hhmm(d)}`;
+  return `${d.getDate()}.${d.getMonth() + 1}.`;
+}
+
+// ---------------------------------------------------------------- Türen und Bewegung
+
+/**
+ * Art eines Melders: 'contact' (Tür/Fenster/Tor, an = offen), 'motion' (an = Bewegung),
+ * 'event' (Zustand ist ein Zeitstempel, z. B. event.* oder image.* der Türstation).
+ */
+export function sensorKind(id, state, hint) {
+  if (hint) return hint;
+  const dom = String(id).split('.')[0];
+  if (['event', 'image', 'camera'].includes(dom)) return 'event';
+  const a = (state && state.attributes) || {};
+  const dc = String(a.device_class || '');
+  if (['motion', 'occupancy', 'presence', 'moving'].includes(dc)) return 'motion';
+  if (['door', 'window', 'garage_door', 'opening', 'lock'].includes(dc)) return 'contact';
+  const txt = `${id} ${a.friendly_name || ''}`.toLowerCase();
+  if (/bewegung|motion|praesenz|präsenz|presence/.test(txt)) return 'motion';
+  if (dom === 'cover') return 'contact';
+  return 'contact';
+}
+
+/** Zeitpunkt eines Ereignis-Melders (event- und image-Entitäten haben den Zeitstempel als Zustand). */
+export function eventTime(state) {
+  if (!usable(state)) return null;
+  const t = Date.parse(state.state);
+  if (Number.isFinite(t)) return t;
+  const lc = Date.parse(state.last_changed);
+  return Number.isFinite(lc) ? lc : null;
+}
+
+/**
+ * Zustand eines Melders für die Anzeige: { tone: good|warn|bad|motion|none, text, active, since }.
+ * recentMs: wie lange ein Ereignis als „gerade eben“ zählt.
+ */
+export function sensorStatus(id, state, now, { kind, recentMs = 5 * 60000 } = {}) {
+  const k = sensorKind(id, state, kind);
+  if (!state || !usable(state)) return { kind: k, tone: 'warn', text: 'nicht erreichbar', active: false, since: null };
+  const since = Date.parse(state.last_changed);
+  if (k === 'event') {
+    const t = eventTime(state);
+    const fresh = t !== null && now - t < recentMs;
+    return { kind: k, tone: fresh ? 'motion' : 'none', text: t ? clock(t, now) : '–', active: fresh, since: t };
+  }
+  const on = ['on', 'open', 'opening', 'unlocked', 'detected'].includes(String(state.state).toLowerCase());
+  if (k === 'motion') return { kind: k, tone: on ? 'motion' : 'none', text: on ? 'jetzt' : Number.isFinite(since) ? `ruhig seit ${clock(since, now)}` : 'ruhig', active: on, since };
+  if (String(id).startsWith('cover.')) {
+    const open = String(state.state) !== 'closed';
+    return { kind: k, tone: open ? 'warn' : 'good', text: open ? 'offen' : 'zu', active: open, since };
+  }
+  return { kind: k, tone: on ? 'bad' : 'good', text: on ? 'offen' : 'zu', active: on, since };
+}
+
+/** Aussage für den Kopf aus allen Meldern und der Klingel. */
+export function headStatus(rows, { ringAt = null, now, ringInSub = false }) {
+  const open = rows.filter((r) => r.st.kind === 'contact' && r.st.active);
+  const moving = rows.filter((r) => r.st.kind !== 'contact' && r.st.active);
+  const offline = rows.filter((r) => r.st.text === 'nicht erreichbar');
+  const ringFresh = ringAt && now - ringAt < 5 * 60000;
+  const ringText = ringAt && ringInSub ? `zuletzt geklingelt ${clock(ringAt, now)}` : '';
+  const sub = (first) => [first, ringFresh ? '' : ringText].filter(Boolean).join(' · ');
+  if (ringFresh) return { tone: 'ring', title: 'Es hat geklingelt', sub: `${hhmm(new Date(ringAt))}${open.length ? ` · ${open.map((r) => r.name).join(', ')} offen` : ''}` };
+  if (open.length) return { tone: 'bad', title: open.length === 1 ? `${open[0].name} offen` : `${open.length}× offen`, sub: sub(open.length > 1 ? open.map((r) => r.name).join(', ') : moving.length ? `Bewegung ${moving.map((r) => r.name).join(', ')}` : '') };
+  if (moving.length) return { tone: 'motion', title: `Bewegung ${moving[0].name}`, sub: sub(rows.some((r) => r.st.kind === 'contact') ? 'Türen zu' : '') };
+  const base = rows.some((r) => r.st.kind === 'contact') ? 'Türen zu' : '';
+  return { tone: offline.length ? 'warn' : 'good', title: 'Alles ruhig', sub: sub([base, offline.length ? `${offline.length} Melder nicht erreichbar` : ''].filter(Boolean).join(' · ')) };
+}
+
+/** Melderliste: aus der Konfiguration, sonst aus Türstation und Kameras abgeleitet. */
+export function sensorList(config) {
+  if (Array.isArray(config.sensors)) return config.sensors.map(toEntry).filter((e) => e && e.entity);
+  const out = [];
+  for (const c of config.cameras || []) if (c && c.motion) out.push({ entity: c.motion, name: c.name });
+  return out;
+}
+
+// ---------------------------------------------------------------- Hinweise (Kopf)
+
+const APPLIANCES = [
+  [/wasch/i, 'Wäsche'],
+  [/trockn/i, 'Trockner'],
+  [/geschirr|spul|spül/i, 'Spülmaschine'],
+  [/backofen|ofen/i, 'Backofen'],
+];
+
+/**
+ * Hinweise für den Kopf: Endzeiten laufender Geräte (Home Connect: …_programm_endzeit / …_finish_time)
+ * und eingetragene Hinweise (z. B. Müllabfuhr). Liefert [{ icon, text, tone }].
+ */
+export function hints(hass, config, now) {
+  const states = hass.states || {};
+  const out = [];
+  for (const h of (config.hints || []).map(toEntry).filter(Boolean)) {
+    const s = states[h.entity];
+    if (!usable(s)) continue;
+    const a = s.attributes || {};
+    const days = Number(a.daysTo !== undefined ? a.daysTo : a.days_to !== undefined ? a.days_to : NaN);
+    if (Number.isFinite(days)) {
+      if (days > (h.days !== undefined ? Number(h.days) : 1)) continue;
+      const what = h.name || a.friendly_name || s.state;
+      out.push({ icon: h.icon || 'trash', text: `${days <= 0 ? 'Heute' : days === 1 ? 'Morgen' : `In ${days} Tagen`}: ${what}`, tone: 'accent' });
+      continue;
+    }
+    if (h.only && String(s.state) !== String(h.only)) continue;
+    out.push({ icon: h.icon || 'info', text: h.name ? `${h.name}: ${s.state}` : String(s.state), tone: h.tone || 'accent' });
+  }
+  if (config.appliances !== false) {
+    for (const [id, s] of Object.entries(states)) {
+      if (!/^sensor\..*(programm_endzeit|finish_time|program_finish_time|endzeit)$/.test(id)) continue;
+      const t = Date.parse(s.state);
+      if (!Number.isFinite(t) || t < now || t - now > 24 * HOUR) continue;
+      const hit = APPLIANCES.find(([re]) => re.test(id));
+      out.push({ icon: 'wash', text: `${hit ? hit[1] : 'Gerät'} fertig ${hhmm(new Date(t))}`, tone: 'good' });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- Schnell-Knöpfe
+
+/** Knöpfe aus der Konfiguration oder sinnvolle Vorgaben (Rollläden, Lichter), je nachdem was es gibt. */
+export function actionList(hass, config) {
+  if (Array.isArray(config.actions)) return config.actions.filter((a) => a && (a.entity || a.service || a.action));
+  const ids = Object.keys((hass && hass.states) || {});
+  const out = [];
+  if (ids.some((i) => i.startsWith('cover.'))) {
+    out.push({ name: 'Rollläden zu', icon: 'blind', service: 'cover.close_cover', target: { entity_id: 'all' }, confirm: true });
+    out.push({ name: 'Rollläden auf', icon: 'blindup', service: 'cover.open_cover', target: { entity_id: 'all' }, confirm: true });
+  }
+  if (ids.some((i) => i.startsWith('light.'))) out.push({ name: 'Alle Lichter aus', icon: 'off', service: 'light.turn_off', target: { entity_id: 'all' }, confirm: true });
+  return out;
+}
+
+/** Ist ein Knopf gerade „an“ (für Schalter/Lichter/Helfer)? */
+export function actionOn(hass, a) {
+  if (!a.entity) return false;
+  const s = hass.states[a.entity];
+  return !!s && ['on', 'open', 'home', 'playing', 'unlocked'].includes(String(s.state));
+}
+
+/** Dienst-Aufruf eines Knopfes: { domain, service, data, target }. Ohne Dienst wird die Entität umgeschaltet. */
+export function actionCall(a) {
+  const svc = a.service || a.action;
+  if (svc) {
+    const [domain, service] = String(svc).split('.');
+    return { domain, service, data: a.data || {}, target: a.target || (a.entity ? { entity_id: a.entity } : undefined) };
+  }
+  const dom = String(a.entity).split('.')[0];
+  if (dom === 'button' || dom === 'input_button') return { domain: dom, service: 'press', data: {}, target: { entity_id: a.entity } };
+  if (dom === 'script') return { domain: 'script', service: 'turn_on', data: {}, target: { entity_id: a.entity } };
+  if (dom === 'scene') return { domain: 'scene', service: 'turn_on', data: {}, target: { entity_id: a.entity } };
+  if (dom === 'lock') return { domain: 'lock', service: 'unlock', data: {}, target: { entity_id: a.entity } };
+  return { domain: 'homeassistant', service: 'toggle', data: {}, target: { entity_id: a.entity } };
+}
+
+// ---------------------------------------------------------------- Fahrzeit (Waze)
+
+const PLATES = { B: 'Berlin', BN: 'Bonn', D: 'Düsseldorf', DO: 'Dortmund', E: 'Essen', F: 'Frankfurt', H: 'Hannover', HB: 'Bremen', HH: 'Hamburg', K: 'Köln', KO: 'Koblenz', M: 'München', S: 'Stuttgart' };
+
+/** „Waze Home H Hbf Home H Hbf“ → „Hannover Hbf“ (wie ha-waze-card). */
+export function shortName(name, entityId = '') {
+  let s = String(name || '').trim();
+  if (!s) s = String(entityId).replace(/^sensor\./, '').replace(/_/g, ' ');
+  s = s.replace(/^umgebung\s+/i, '').replace(/^waze\s+/i, '').replace(/\s+(travel time|fahrzeit|reisezeit)$/i, '').replace(/,\s*$/, '').trim();
+  const w = s.split(/\s+/);
+  if (w.length % 2 === 0) {
+    const a = w.slice(0, w.length / 2).join(' ');
+    if (a.toLowerCase() === w.slice(w.length / 2).join(' ').toLowerCase()) s = a;
+  }
+  s = s.replace(/^home\s+/i, '').replace(/,\s*$/, '').trim() || s;
+  s = s.replace(/^([a-zäöü]{1,3}) hbf$/i, (m, p) => (PLATES[p.toUpperCase()] ? `${PLATES[p.toUpperCase()]} Hbf` : m));
+  s = s.replace(/^bh (.+)$/i, (m, x) => `Bahnhof ${x}`);
+  return s;
+}
+
+const isNode = (n) => /^(kreuz|dreieck|ak|ad|anschlussstelle|as)\b/i.test(n);
+
+/** Die Strecken für „Fahrzeit“: eingetragen, sonst alle Waze-Ziele (ohne Autobahnkreuze), nächstes zuerst. */
+export function findTrips(hass, config = {}) {
+  const t = config.trips || {};
+  const states = hass.states || {};
+  const names = t.names || {};
+  let list;
+  if (Array.isArray(t.entities) && t.entities.length) {
+    list = t.entities.map(toEntry).filter((e) => e && e.entity);
+  } else {
+    let ids = Object.values(hass.entities || {}).filter((e) => e.platform === 'waze_travel_time' && String(e.entity_id).startsWith('sensor.')).map((e) => e.entity_id);
+    if (!ids.length) ids = Object.keys(states).filter((id) => id.startsWith('sensor.') && /waze/i.test(id));
+    list = ids.map((entity) => ({ entity }));
+  }
+  const rows = list.map((e) => {
+    const s = states[e.entity];
+    const raw = e.name || names[e.entity] || shortName(s && s.attributes && s.attributes.friendly_name, e.entity);
+    const title = String(raw).replace(/\s*\([^)]*\)\s*$/, '');
+    const dist = Number(s && s.attributes && s.attributes.distance);
+    return { id: e.entity, name: title, node: isNode(title), dist: Number.isFinite(dist) ? dist : Infinity, route: (s && s.attributes && s.attributes.route) || '' };
+  });
+  const manual = Array.isArray(t.entities) && t.entities.length;
+  const pick = manual ? rows : rows.filter((r) => !r.node).sort((a, b) => a.dist - b.dist || a.name.localeCompare(b.name, 'de'));
+  return pick.slice(0, Number(t.count) || 3);
+}
+
+export const weekday = (d) => (d.getDay() + 6) % 7;
+
+/** Stundenmittel (recorder) zu Wochenprofil [7][24] mitteln. */
+export function buildProfile(stats) {
+  const sum = Array.from({ length: 7 }, () => Array(24).fill(0));
+  const n = Array.from({ length: 7 }, () => Array(24).fill(0));
+  for (const r of stats || []) {
+    const t = toMs(r.start);
+    if (!Number.isFinite(r.mean) || !Number.isFinite(t)) continue;
+    const d = new Date(t);
+    sum[weekday(d)][d.getHours()] += r.mean;
+    n[weekday(d)][d.getHours()] += 1;
+  }
+  const cell = sum.map((row, w) => row.map((s, h) => (n[w][h] ? s / n[w][h] : null)));
+  const hour = Array.from({ length: 24 }, (_, h) => {
+    let s = 0;
+    let c = 0;
+    for (let w = 0; w < 7; w++) { s += sum[w][h]; c += n[w][h]; }
+    return c ? s / c : null;
+  });
+  return { cell, hour };
+}
+
+export function typicalAt(profile, date) {
+  if (!profile) return null;
+  const v = profile.cell[weekday(date)][date.getHours()];
+  return v !== null ? v : profile.hour[date.getHours()];
+}
+
+/** Vergleich mit üblich: good | warn | bad | none (wie ha-waze-card). */
+export function level(cur, typ) {
+  if (cur === null || typ === null || typ === undefined || typ <= 0) return 'none';
+  const r = cur / typ;
+  const d = cur - typ;
+  if (r >= 1.35 && d >= 5) return 'bad';
+  if (r >= 1.15 && d >= 2) return 'warn';
+  return 'good';
+}
+
+export function deltaText(cur, typ) {
+  if (cur === null || typ === null || typ === undefined) return '';
+  const d = Math.round(cur - typ);
+  if (d >= 1) return `+${d} min`;
+  if (d <= -1) return `−${-d} min`;
+  return 'wie üblich';
+}
+
+export function minutes(state) {
+  if (!usable(state)) return null;
+  const v = parseFloat(state.state);
+  return Number.isFinite(v) ? v : null;
+}
+
+// ---------------------------------------------------------------- Tanken (Tankerkönig)
+
+export const FUELS = { e10: 'Super E10', e5: 'Super E5', diesel: 'Diesel' };
+
+export function fuelOf(entityId, attrs = {}) {
+  const f = String(attrs.fuel_type || '').toLowerCase();
+  if (FUELS[f]) return f;
+  const id = String(entityId);
+  if (/_e10(_\d+)?$/.test(id)) return 'e10';
+  if (/_diesel(_\d+)?$/.test(id)) return 'diesel';
+  if (/_(super|e5|super_e5)(_\d+)?$/.test(id)) return 'e5';
+  return null;
+}
+
+const BRANDS = { ESSO: 'Esso', ARAL: 'Aral', SHELL: 'Shell', CLASSIC: 'Classic', BFT: 'bft', STAR: 'star', AGIP: 'Agip', TOTAL: 'Total', TOTALENERGIES: 'TotalEnergies', AVIA: 'Avia', JET: 'JET', Q1: 'Q1', REWE: 'REWE', HEM: 'HEM' };
+export const brandName = (b) => (String(b || '').trim() ? BRANDS[String(b).trim().toUpperCase()] || String(b).trim() : '');
+export function niceStreet(s) {
+  const t = String(s || '').trim().replace(/\s+/g, ' ');
+  if (!t || t !== t.toUpperCase() || !/[A-ZÄÖÜ]{3}/.test(t)) return t;
+  return t.toLowerCase().replace(/(^|[\s\-(/])([a-zäöüß])/g, (m, a, c) => a + c.toUpperCase());
+}
+
+export function price(state) {
+  if (!usable(state)) return null;
+  const v = parseFloat(state.state);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+/** 1.689 → { main: '1,68', sup: '9' } */
+export function splitPrice(v) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return { main: '–', sup: '' };
+  const s = (Math.round(v * 1000) / 1000).toFixed(3);
+  return { main: s.slice(0, -1).replace('.', ','), sup: s.slice(-1) };
+}
+export const euro = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '–' : `${v.toFixed(2).replace('.', ',')} €`);
+
+/** Tankstellen der Integration Tankerkönig für eine Sorte: [{ id, name, street, price, open }]. */
+export function stations(hass, fuel = 'e10') {
+  const states = hass.states || {};
+  const reg = Object.values(hass.entities || {});
+  let ids = reg.filter((e) => e.platform === 'tankerkoenig' && String(e.entity_id).startsWith('sensor.')).map((e) => e.entity_id);
+  if (!ids.length) ids = Object.keys(states).filter((id) => id.startsWith('sensor.') && /tankerkoenig|tankerkönig/i.test(String((states[id].attributes || {}).attribution || '')));
+  const out = [];
+  for (const id of ids) {
+    const s = states[id];
+    const a = (s && s.attributes) || {};
+    if (fuelOf(id, a) !== fuel) continue;
+    const r = hass.entities && hass.entities[id];
+    let open = null;
+    if (r && r.device_id) {
+      const b = reg.find((x) => x.platform === 'tankerkoenig' && x.device_id === r.device_id && String(x.entity_id).startsWith('binary_sensor.'));
+      if (b && states[b.entity_id]) open = states[b.entity_id].state === 'on';
+    }
+    out.push({ id, name: brandName(a.brand) || shortName(a.friendly_name, id), street: [niceStreet(a.street), a.house_number].filter(Boolean).join(' '), price: price(s), open });
+  }
+  return out;
+}
+
+/** Lieblingstankstelle (Text in Name/Straße oder Entitäts-ID) und günstigste geöffnete. */
+export function fuelPick(list, favorite) {
+  const valid = list.filter((s) => s.price !== null);
+  const fav = favorite ? valid.find((s) => s.id === favorite || `${s.name} ${s.street}`.toLowerCase().includes(String(favorite).toLowerCase())) || null : null;
+  const pool = valid.filter((s) => s.open !== false && (!fav || s.id !== fav.id));
+  const cheap = pool.length ? pool.reduce((a, b) => (b.price < a.price ? b : a)) : null;
+  return { fav, cheap };
+}
+
+// ---------------------------------------------------------------- Wetter
+
+const RAINY = /rain|pour|snow|hail|lightning|regen|schnee/i;
+
+/** Aussage aus der Stundenvorhersage: „Ab 13:00 Regen“, „Regen bis 15:00“, „Trocken bis 22:00“. */
+export function rainText(hours, now) {
+  const list = (hours || []).filter((h) => Date.parse(h.datetime) >= now - HOUR).slice(0, 12);
+  if (!list.length) return '';
+  const wet = (h) => (Number(h.precipitation) || 0) >= 0.1 || (Number(h.precipitation_probability) || 0) >= 60 || RAINY.test(h.condition || '');
+  const t = (h) => hhmm(new Date(Date.parse(h.datetime)));
+  if (wet(list[0])) {
+    const dry = list.find((h) => !wet(h));
+    return dry ? `Regen bis etwa ${t(dry)}` : 'Regen in den nächsten Stunden';
+  }
+  const first = list.find(wet);
+  return first ? `Ab ${t(first)} Regen` : `Trocken bis ${t(list[list.length - 1])}`;
+}
+
+export const CONDITIONS = {
+  'clear-night': 'Klar', cloudy: 'Bewölkt', exceptional: 'Unwetter', fog: 'Nebel', hail: 'Hagel', lightning: 'Gewitter',
+  'lightning-rainy': 'Gewitter', partlycloudy: 'Teils bewölkt', pouring: 'Starkregen', rainy: 'Regen', snowy: 'Schnee',
+  'snowy-rainy': 'Schneeregen', sunny: 'Sonnig', windy: 'Windig', 'windy-variant': 'Windig',
+};
+
+// ---------------------------------------------------------------- Energie
+
+/** Zahl und Einheit einer Leistung in kW. W wird umgerechnet. */
+export function kw(state) {
+  if (!usable(state)) return null;
+  const v = parseFloat(state.state);
+  if (!Number.isFinite(v)) return null;
+  const u = String((state.attributes || {}).unit_of_measurement || 'W');
+  return /^kW$/i.test(u) ? v : /^MW$/i.test(u) ? v * 1000 : v / 1000;
+}
+export const kwText = (v) => (v === null ? '–' : `${(Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)).toString().replace('.', ',')} kW`);
