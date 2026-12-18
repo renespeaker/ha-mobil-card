@@ -17,6 +17,7 @@ Gleiches Aussehen wie die Wall-Panel-Karten (`ha-start2-card`, `ha-weather-card`
 - **Kopfzeile:** Aussage („Alles ruhig“, „Terrassentür offen“, „Bewegung Garten“, „Es hat geklingelt“), Datum und Uhrzeit, darunter Hinweise wie Müllabfuhr morgen oder „Wäsche fertig 14:20“ (Home Connect wird von selbst erkannt).
 - **Haustür:** Livebild mit Öffnen, Licht und Nachtsicht, darunter bis zu zwei weitere Kameras klein mit Bewegung.
 - **Schnell:** frei belegbare Knöpfe. Ohne Angabe: Rollläden zu/auf und alle Lichter aus, sofern es Rollläden und Lichter gibt. Knöpfe, die viel auf einmal schalten, brauchen ein zweites Antippen.
+- **Termine:** die nächsten 3 Termine über alle Kalender hinweg.
 - **Türen & Bewegung:** alle Melder auf einen Blick, offene Türen rot.
 - **Fahrzeit ab Home:** die drei nächsten Waze-Ziele (Autobahnkreuze ausgenommen), mit Abweichung vom Üblichen aus der Statistik der letzten 4 Wochen.
 - **Tanken:** Lieblingstankstelle und günstigste geöffnete (Tankerkönig), Preis für eine Tankfüllung.
@@ -68,11 +69,14 @@ cards:
 | `sensors` | Liste mit `entity`, `name`, optional `kind` (`contact`, `motion`, `event`). Ohne Angabe: Bewegungsmelder der Kameras |
 | `actions` | Liste mit `name`, `icon` (`mdi:…` oder `blind`, `blindup`, `off`, `bulb`, `away`), dazu `entity` (wird umgeschaltet bzw. gedrückt) oder `service` + `target`/`data`. `confirm: true/false` (Standard: bei `service` ja), `wide: true` = doppelt breit |
 | `hints` | Liste mit `entity`, `name`, `icon`. Sensoren mit Attribut `daysTo` (z. B. Waste Collection Schedule) erscheinen ab einem Tag vorher („Morgen: Gelbe Tonne“). `appliances: false` schaltet die Geräte-Endzeiten ab |
+| `waste_calendar` | Kalender der Müllabfuhr (z. B. von Waste Collection Schedule); im Kopf steht die nächste Abholung („Müll morgen: Gelbe Tonne“), am Vortag gelb, am Abholtag rot |
+| `waste` | Liste aus `entity`, `name`: Sensoren je Tonne, wenn es keinen Kalender gibt (erkennt `daysTo`, Zahl, Datum, „morgen“, „in 5 Tagen“). `waste_days` = wie weit voraus (Standard 7 Tage) |
+| `events` | `false`; sonst `calendars` (Liste aus `entity`, `name`; Standard: alle `calendar.*` außer dem Müllkalender), `exclude`, `count` (Standard 3). Zeigt die nächsten Termine über alle Kalender |
 | `trips` | `false`; `include` = Ziele nach Namen in dieser Reihenfolge (z. B. `[Schule, Büro]`); oder `entities` (Liste); dazu `names`, `count` (Standard 3 bzw. alle gewählten) |
 | `fuel` | `false` oder `fuel` (`e10`, `e5`, `diesel`), `favorite` (Text aus Name/Straße oder Entität), `liters` (60), `count` (ab 2: Liste der günstigsten geöffneten, Favorit immer dabei) |
 | `weather` | Wetter-Entität, Standard die erste `weather.*`; `false` blendet aus |
 | `energy` | `pv`, `house`, `battery` (%), `grid` (positiv = Bezug) |
-| `order` | Reihenfolge der Bereiche, Standard `[door, actions, sensors, trips, fuel, weather, energy]` |
+| `order` | Reihenfolge der Bereiche, Standard `[door, actions, events, sensors, trips, fuel, weather, energy]` |
 
 ## Klingel als Mitteilung aufs iPhone
 
