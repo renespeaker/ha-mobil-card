@@ -1,6 +1,6 @@
 import {
   HOUR, hhmm, clock, usable, eventTime, sensorStatus, headStatus, sensorList, hints, actionList, actionOn, actionCall,
-  findTrips, buildProfile, typicalAt, level, deltaText, minutes, FUELS, stations, fuelPick, splitPrice, euro,
+  findTrips, buildProfile, typicalAt, level, deltaText, minutes, FUELS, stations, fuelPick, fuelList, splitPrice, euro,
   rainText, CONDITIONS, kw, kwText,
 } from './logic.js';
 
@@ -132,6 +132,19 @@ h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font
 .f b{font-size:22px;font-weight:800;display:block;margin-top:2px}
 .f b sup{font-size:12px}
 .f span{font-size:12px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flist{display:flex;flex-direction:column}
+.fr{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.fr:first-child{border-top:0;padding-top:0}
+.fr .n{flex:1;min-width:0}
+.fr .n b{font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:4px}
+.fr .n b svg{width:14px;height:14px;color:var(--accent)}
+.fr .n small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .p{text-align:right}
+.fr .p b{font-size:20px;font-weight:800;display:block;line-height:1.1}
+.fr .p b sup{font-size:11px}
+.fr .p small{font-size:11.5px;color:var(--muted)}
+.fr .d{width:84px;text-align:right}
+.hint:empty{display:none}
 .hint{font-size:12.5px;color:var(--muted);margin-top:8px}
 .hint b{color:var(--good)}
 /* Wetter */
@@ -594,7 +607,9 @@ class HaMobilCard extends HTMLElement {
     const f = this._config.fuel || {};
     const fuel = f.fuel || 'e10';
     const liters = Number(f.liters) || 60;
-    const { fav, cheap } = fuelPick(stations(this._hass, fuel), f.favorite);
+    const all = stations(this._hass, fuel);
+    if (Number(f.count) > 1) return this._updFuelList(all, f, fuel, liters);
+    const { fav, cheap } = fuelPick(all, f.favorite);
     const list = [fav, cheap].filter(Boolean);
     e.fuelc.hidden = !list.length;
     if (!list.length) return;
@@ -607,6 +622,25 @@ class HaMobilCard extends HTMLElement {
     e.frows.innerHTML = (fav ? tile(fav, `${svg(I.star)}${esc(fav.name)}`) : '') + (cheap ? tile(cheap, `günstigste: ${esc(cheap.name)}`) : '');
     const diff = fav && cheap ? Math.round((fav.price - cheap.price) * 100) : null;
     e.fhint.innerHTML = diff === null ? '' : diff > 0 ? `${esc(fav.name)} ist <b style="color:var(--warn)">${diff} ct teurer</b> als die günstigste` : `${esc(fav.name)} ist gerade <b>am günstigsten</b>`;
+  }
+
+  /** Liste: die günstigsten n, Lieblingstankstelle immer dabei. */
+  _updFuelList(all, f, fuel, liters) {
+    const e = this._el;
+    const rows = fuelList(all, f.favorite, Number(f.count));
+    e.fuelc.hidden = !rows.length;
+    if (!rows.length) return;
+    e.fuelh.innerHTML = `Tanken · ${esc(FUELS[fuel] || fuel)}<span class="r">${liters} L</span>`;
+    e.frows.className = 'flist';
+    const best = rows[0].price;
+    e.frows.innerHTML = rows.map((s) => {
+      const p = splitPrice(s.price);
+      const d = Math.round((s.price - best) * 100);
+      return `<div class="fr${s.fav ? ' fav' : ''}"><div class="n"><b>${s.fav ? svg(I.star) : ''}${esc(s.name)}</b><small>${esc(s.street || '')}${s.open === false ? ' · zu' : ''}</small></div>
+        <div class="p"><b class="num">${p.main}<sup>${p.sup}</sup></b><small class="num">${euro(s.price * liters)}</small></div>
+        <div class="d">${d <= 0 ? '<span class="pill good">günstigste</span>' : `<span class="pill">+${d} ct</span>`}</div></div>`;
+    }).join('');
+    e.fhint.innerHTML = '';
   }
 
   _updWeather(now) {

@@ -358,6 +358,20 @@ export function fuelPick(list, favorite) {
   return { fav, cheap };
 }
 
+/**
+ * Die count günstigsten geöffneten Tankstellen, nach Preis; die Lieblingstankstelle ist immer dabei
+ * (steht sie nicht unter den günstigsten, kommt sie ans Ende). [{ ...station, fav, rank }]
+ */
+export function fuelList(list, favorite, count = 3) {
+  const valid = list.filter((s) => s.price !== null);
+  const { fav } = fuelPick(list, favorite);
+  const open = valid.filter((s) => s.open !== false).sort((a, b) => a.price - b.price);
+  const top = open.slice(0, Math.max(1, count));
+  const out = top.map((s, i) => ({ ...s, fav: !!fav && s.id === fav.id, rank: i + 1 }));
+  if (fav && !out.some((s) => s.fav)) out.push({ ...fav, fav: true, rank: open.indexOf(fav) + 1 || null });
+  return out;
+}
+
 // ---------------------------------------------------------------- Wetter
 
 const RAINY = /rain|pour|snow|hail|lightning|regen|schnee/i;

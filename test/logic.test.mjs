@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sensorStatus, headStatus, hints, actionList, actionCall, findTrips, level, deltaText, stations, fuelPick, splitPrice, rainText, kw, clock } from '../src/logic.js';
+import { sensorStatus, headStatus, hints, actionList, actionCall, findTrips, level, deltaText, stations, fuelPick, fuelList, splitPrice, rainText, kw, clock } from '../src/logic.js';
 import { makeHass, CONFIG, NOW } from './fixture.mjs';
 
 const now = NOW.getTime();
@@ -74,4 +74,11 @@ test('Ereignis ohne Zeitpunkt ist kein Fehler; offline Türen werden genannt', (
 test('Fahrzeit: Ziele nach Namen in fester Reihenfolge', () => {
   const t = findTrips(makeHass(), { trips: { include: ['Flughafen', 'schule', 'Gibt es nicht'] } });
   assert.deepEqual(t.map((x) => x.name), ['Flughafen', 'Schule']);
+});
+
+test('Tanken: drei günstigste geöffnete, Favorit immer dabei', () => {
+  const st = stations(makeHass(), 'e10');
+  assert.deepEqual(fuelList(st, 'Lindenallee', 2).map((s) => [s.name, s.fav]), [['Aral', false], ['Q1', true]]);
+  assert.deepEqual(fuelList(st, 'Lindenallee', 1).map((s) => s.name), ['Aral', 'Q1']);
+  assert.deepEqual(fuelList(st, 'Ringstr', 2).map((s) => s.name), ['Aral', 'Q1', 'Shell']);
 });

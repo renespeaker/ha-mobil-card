@@ -33,7 +33,7 @@ export const CONFIG = {
     { name: 'Abwesend', icon: 'away', entity: 'input_boolean.abwesend', wide: true },
   ],
   hints: [{ entity: 'sensor.abfall_gelbe_tonne', name: 'Gelbe Tonne' }],
-  fuel: { favorite: 'Lindenallee', fuel: 'e10', liters: 60 },
+  fuel: { favorite: 'Lindenallee', fuel: 'e10', liters: 60, count: 3 },
   energy: { pv: 'sensor.pv_leistung', house: 'sensor.hausverbrauch', battery: 'sensor.speicher_ladestand', grid: 'sensor.netz_leistung' },
 };
 
