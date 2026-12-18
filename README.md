@@ -68,7 +68,7 @@ cards:
 | `sensors` | Liste mit `entity`, `name`, optional `kind` (`contact`, `motion`, `event`). Ohne Angabe: Bewegungsmelder der Kameras |
 | `actions` | Liste mit `name`, `icon` (`mdi:…` oder `blind`, `blindup`, `off`, `bulb`, `away`), dazu `entity` (wird umgeschaltet bzw. gedrückt) oder `service` + `target`/`data`. `confirm: true/false` (Standard: bei `service` ja), `wide: true` = doppelt breit |
 | `hints` | Liste mit `entity`, `name`, `icon`. Sensoren mit Attribut `daysTo` (z. B. Waste Collection Schedule) erscheinen ab einem Tag vorher („Morgen: Gelbe Tonne“). `appliances: false` schaltet die Geräte-Endzeiten ab |
-| `trips` | `false` oder `entities` (Liste), `names`, `count` (Standard 3) |
+| `trips` | `false`; `include` = Ziele nach Namen in dieser Reihenfolge (z. B. `[Schule, Büro]`); oder `entities` (Liste); dazu `names`, `count` (Standard 3 bzw. alle gewählten) |
 | `fuel` | `false` oder `fuel` (`e10`, `e5`, `diesel`), `favorite` (Text aus Name/Straße oder Entität), `liters` (60) |
 | `weather` | Wetter-Entität, Standard die erste `weather.*`; `false` blendet aus |
 | `energy` | `pv`, `house`, `battery` (%), `grid` (positiv = Bezug) |

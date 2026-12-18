@@ -224,8 +224,20 @@ function findTrips(hass, config = {}) {
     return { id: e.entity, name: title, node: isNode(title), dist: Number.isFinite(dist) ? dist : Infinity, route: (s && s.attributes && s.attributes.route) || '' };
   });
   const manual = Array.isArray(t.entities) && t.entities.length;
+  if (!manual && Array.isArray(t.include) && t.include.length) {
+    // Ziele nach Namen wählen, in der eingetragenen Reihenfolge (Groß/klein egal, erst genau, dann Teiltext).
+    const norm = (x) => String(x).toLowerCase().trim();
+    const used = new Set();
+    const out = [];
+    for (const want of t.include) {
+      const w = norm(want);
+      const hit = rows.find((r) => !used.has(r.id) && norm(r.name) === w) || rows.find((r) => !used.has(r.id) && norm(r.name).includes(w));
+      if (hit) { used.add(hit.id); out.push(hit); }
+    }
+    return out.slice(0, Number(t.count) || out.length);
+  }
   const pick = manual ? rows : rows.filter((r) => !r.node).sort((a, b) => a.dist - b.dist || a.name.localeCompare(b.name, 'de'));
-  return pick.slice(0, Number(t.count) || 3);
+  return pick.slice(0, Number(t.count) || (manual ? rows.length : 3));
 }
 
 const weekday = (d) => (d.getDay() + 6) % 7;

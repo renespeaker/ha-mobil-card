@@ -70,3 +70,8 @@ test('Ereignis ohne Zeitpunkt ist kein Fehler; offline Türen werden genannt', (
   ];
   assert.equal(headStatus(rows, { now }).sub, 'Terrassentür, Garagentor nicht erreichbar');
 });
+
+test('Fahrzeit: Ziele nach Namen in fester Reihenfolge', () => {
+  const t = findTrips(makeHass(), { trips: { include: ['Flughafen', 'schule', 'Gibt es nicht'] } });
+  assert.deepEqual(t.map((x) => x.name), ['Flughafen', 'Schule']);
+});
