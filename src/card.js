@@ -4,7 +4,7 @@ import {
   rainText, CONDITIONS, kw, kwText, wasteFromCalendar, calendarList, nextEvents, dayLabel,
 } from './logic.js';
 
-const VERSION = '0.1.2';
+const VERSION = '0.1.3';
 const TAG = 'ha-mobil-card';
 
 const I = {
@@ -295,7 +295,7 @@ class HaMobilCard extends HTMLElement {
       weather: c.weather === false ? '' : `<div class="c" id="wxc" hidden><h3>Wetter<span class="r">Regen 12 Std.</span></h3><div class="wx"><div id="wxi"></div><div class="t num" id="wxt"></div><p id="wxs"></p></div><div class="rain" id="wxr"></div><div class="rx"><span>jetzt</span><span>+6 Std.</span><span>+12 Std.</span></div></div>`,
       energy: c.energy ? `<div class="c"><h3>Energie<span class="r" id="enr"></span></h3><div class="en" id="enrows"></div></div>` : '',
     };
-    const order = Array.isArray(c.order) ? c.order : ['door', 'actions', 'events', 'sensors', 'trips', 'fuel', 'weather', 'energy'];
+    const order = Array.isArray(c.order) ? c.order : ['door', 'sensors', 'actions', 'events', 'trips', 'fuel', 'weather', 'energy'];
 
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="wrap">
       <div class="c"><div class="head"><div class="badge" id="badge"></div><div class="htxt"><div class="ttl" id="ttl"></div><div class="sub" id="sub"></div></div>
