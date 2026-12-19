@@ -21,7 +21,7 @@ Gleiches Aussehen wie die Wall-Panel-Karten (`ha-start2-card`, `ha-weather-card`
 - **Türen & Bewegung:** alle Melder auf einen Blick, offene Türen rot.
 - **Fahrzeit ab Home:** die drei nächsten Waze-Ziele (Autobahnkreuze ausgenommen), mit Abweichung vom Üblichen aus der Statistik der letzten 4 Wochen.
 - **Tanken:** Lieblingstankstelle und günstigste geöffnete (Tankerkönig), Preis für eine Tankfüllung.
-- **Wetter:** Temperatur, Aussagesatz („Ab 13:00 Regen“) und Regen der nächsten 12 Stunden.
+- **Wetter (nur mit `weather: true`):** Temperatur, Aussagesatz („Ab 13:00 Regen“) und Regen der nächsten 12 Stunden.
 - **Energie:** PV, Haus, Speicher, Netz, wenn eingetragen.
 - **Klingel-Vollbild:** öffnet sich beim Klingeln, solange die Seite offen ist, oder über eine Mitteilung (siehe unten). Die Tür öffnet nur per Schieben, damit in der Tasche nichts aus Versehen passiert. Es schließt sich nach 60 Sekunden von selbst.
 
@@ -74,7 +74,7 @@ cards:
 | `events` | `false`; sonst `calendars` (Liste aus `entity`, `name`; Standard: alle `calendar.*` außer dem Müllkalender), `exclude`, `count` (Standard 3). Zeigt die nächsten Termine über alle Kalender |
 | `trips` | `false`; `include` = Ziele nach Namen in dieser Reihenfolge (z. B. `[Schule, Büro]`); oder `entities` (Liste); dazu `names`, `count` (Standard 3 bzw. alle gewählten) |
 | `fuel` | `false` oder `fuel` (`e10`, `e5`, `diesel`), `favorite` (Text aus Name/Straße oder Entität), `liters` (60), `count` (ab 2: Liste der günstigsten geöffneten, Favorit immer dabei) |
-| `weather` | Wetter-Entität, Standard die erste `weather.*`; `false` blendet aus |
+| `weather` | Standard aus (Wetter-Apps hat jedes Handy). `true` nimmt die erste `weather.*`, oder eine Wetter-Entität angeben |
 | `energy` | `pv`, `house`, `battery` (%), `grid` (positiv = Bezug) |
 | `clock` | `true` zeigt Datum und Uhrzeit oben rechts im Kopf (Standard: aus, das Handy zeigt die Uhr schon) |
 | `labels` | `true` zeigt Namen und „LIVE“ auf den Kamerabildern (Standard: ohne Beschriftung) |

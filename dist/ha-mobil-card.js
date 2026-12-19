@@ -513,7 +513,7 @@ function kw(state) {
 const kwText = (v) => (v === null ? '–' : `${(Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)).toString().replace('.', ',')} kW`);
 
 
-const VERSION = '0.1.4';
+const VERSION = '0.1.5';
 const TAG = 'ha-mobil-card';
 
 const I = {
@@ -811,7 +811,7 @@ class HaMobilCard extends HTMLElement {
       sensors: this._sensors.length ? `<div class="c"><h3>Türen &amp; Bewegung<span class="r" id="sall"></span></h3><div class="grid2" id="srows"></div></div>` : '',
       trips: c.trips === false ? '' : `<div class="c" id="tripc" hidden><h3>Fahrzeit ab Home<span class="r">jetzt · zu üblich</span></h3><div id="trows"></div></div>`,
       fuel: c.fuel === false ? '' : `<div class="c" id="fuelc" hidden><h3 id="fuelh"></h3><div class="fuel" id="frows"></div><div class="hint" id="fhint"></div></div>`,
-      weather: c.weather === false ? '' : `<div class="c" id="wxc" hidden><h3>Wetter<span class="r">Regen 12 Std.</span></h3><div class="wx"><div id="wxi"></div><div class="t num" id="wxt"></div><p id="wxs"></p></div><div class="rain" id="wxr"></div><div class="rx"><span>jetzt</span><span>+6 Std.</span><span>+12 Std.</span></div></div>`,
+      weather: !c.weather ? '' : `<div class="c" id="wxc" hidden><h3>Wetter<span class="r">Regen 12 Std.</span></h3><div class="wx"><div id="wxi"></div><div class="t num" id="wxt"></div><p id="wxs"></p></div><div class="rain" id="wxr"></div><div class="rx"><span>jetzt</span><span>+6 Std.</span><span>+12 Std.</span></div></div>`,
       energy: c.energy ? `<div class="c"><h3>Energie<span class="r" id="enr"></span></h3><div class="en" id="enrows"></div></div>` : '',
     };
     const order = Array.isArray(c.order) ? c.order : ['door', 'sensors', 'actions', 'events', 'trips', 'fuel', 'weather', 'energy'];
@@ -1114,7 +1114,7 @@ class HaMobilCard extends HTMLElement {
 
   _weatherId() {
     const w = this._config.weather;
-    if (w === false) return null;
+    if (!w) return null; // Standard aus: Wetter-Apps hat jedes Handy
     if (typeof w === 'string') return w;
     if (w && w.entity) return w.entity;
     return Object.keys(this._hass.states).find((id) => id.startsWith('weather.')) || null;
