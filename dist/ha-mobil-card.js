@@ -513,7 +513,7 @@ function kw(state) {
 const kwText = (v) => (v === null ? '–' : `${(Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)).toString().replace('.', ',')} kW`);
 
 
-const VERSION = '0.1.3';
+const VERSION = '0.1.4';
 const TAG = 'ha-mobil-card';
 
 const I = {
@@ -534,6 +534,7 @@ const I = {
   wash: 'M5 2h14a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm7 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM7 4a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
   info: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20z',
   star: 'm12 2 3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z',
+  play: 'M8 5v14l11-7z',
   full: 'M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z',
   close: 'M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z',
   power: 'M13 3h-2v10h2zm4.8 2.2-1.4 1.4A7 7 0 1 1 7.6 6.6L6.2 5.2A9 9 0 1 0 17.8 5.2z',
@@ -594,8 +595,11 @@ h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font
 .ts.motion{background:var(--motion)}
 .fs{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:8px;background:rgba(0,0,0,.45);display:grid;place-items:center;color:#fff;z-index:1;pointer-events:none}
 .fs svg{width:16px;height:16px}
-.btns{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-top:10px}
-.btns.n2{grid-template-columns:1.4fr 1fr}.btns.n1{grid-template-columns:1fr}
+.cam .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#fff;background:rgba(0,0,0,.55);padding:7px 12px;border-radius:20px;z-index:1;pointer-events:none;white-space:nowrap}
+.cam .play svg{width:14px;height:14px}
+.cam.paused .play{display:flex}
+.btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.btns.n2{grid-template-columns:1fr 1fr}.btns.n1{grid-template-columns:1fr}
 .btn{height:46px;border:1.5px solid var(--border);border-radius:10px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px;font-weight:600;color:var(--text);background:var(--card)}
 .btn.primary{background:var(--text);color:var(--card);border-color:var(--text)}
 .btn.on{background:color-mix(in srgb,var(--accent) 22%,var(--card));border-color:var(--accent)}
@@ -686,6 +690,9 @@ h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font
 .over[hidden]{display:none}
 .over .ocam{position:relative;flex:1;min-height:0;background:#000}
 .over .ocam > .live{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.over .ocam .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;align-items:center;gap:6px;font-size:14px;font-weight:600;color:#fff;background:rgba(0,0,0,.55);padding:9px 14px;border-radius:22px;z-index:1;pointer-events:none}
+.over .ocam .play svg{width:16px;height:16px}
+.over .ocam.paused .play{display:flex}
 .over .ocam .none{position:absolute;inset:0;display:grid;place-items:center;color:#9AA8B4}
 .over .top{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:16px;right:16px;display:flex;align-items:center;gap:10px;z-index:2}
 .over .bell{width:42px;height:42px;border-radius:12px;background:#B49CFF;color:#1d1240;display:grid;place-items:center;flex:none}
@@ -749,6 +756,7 @@ class HaMobilCard extends HTMLElement {
 
   connectedCallback() {
     if (this._hass && this._config && !this._built) this._build();
+    this._ptick = setInterval(() => this._checkPaused(), 1000);
     this._tick = setInterval(() => { this._refreshPictures(); this._queue(); if (Date.now() - (this._loaded || 0) > 30 * 60000) this._kick(); else if (Date.now() - (this._evLoaded || 0) > 10 * 60000) { this._evLoaded = Date.now(); this._loadEvents(); } }, 30000);
     this._onHash = () => { if (/klingel/i.test(location.hash)) this._openOver('ring'); };
     window.addEventListener('hashchange', this._onHash);
@@ -757,6 +765,7 @@ class HaMobilCard extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._tick);
+    clearInterval(this._ptick);
     clearTimeout(this._overT);
     window.removeEventListener('hashchange', this._onHash);
     if (this._unsubFc) { this._unsubFc.then((u) => u && u()).catch(() => {}); this._unsubFc = null; }
@@ -783,6 +792,7 @@ class HaMobilCard extends HTMLElement {
     this._pictures = [];
     const door = c.door || null;
     const cams = (c.cameras || []).slice(0, 2);
+    const labels = c.labels === true;
     this._actions = actionList(h, c);
     this._sensors = sensorList(c);
     const doorBtns = [];
@@ -792,12 +802,12 @@ class HaMobilCard extends HTMLElement {
 
     const sec = {
       door: door ? `<div class="c"><h3>${esc(door.name || 'Haustür')}<span class="r" id="dring"></span></h3>
-        <div class="cam" data-cam="door" role="button" aria-label="Vollbild"><span class="tag"><i></i>LIVE</span><span class="fs">${svg(I.full)}</span></div>
+        <div class="cam" data-cam="door" role="button" aria-label="Vollbild">${labels ? '<span class="tag"><i></i>LIVE</span>' : ''}<span class="play">${svg(I.play)}Antippen</span><span class="fs">${svg(I.full)}</span></div>
         ${doorBtns.length ? `<div class="btns n${doorBtns.length}">${doorBtns.join('')}</div>` : ''}
-        ${cams.length ? `<div class="duo n${cams.length}">${cams.map((cam, i) => `<div class="cam" data-cam="${i}"><span class="tag">${esc(String(cam.name || '').toUpperCase())}</span><span class="ts" id="cts${i}"></span></div>`).join('')}</div>` : ''}
-      </div>` : cams.length ? `<div class="c"><h3>Kameras</h3><div class="duo n${cams.length}" style="margin-top:0">${cams.map((cam, i) => `<div class="cam" data-cam="${i}"><span class="tag">${esc(String(cam.name || '').toUpperCase())}</span><span class="ts" id="cts${i}"></span></div>`).join('')}</div></div>` : '',
+        ${cams.length ? `<div class="duo n${cams.length}">${cams.map((cam, i) => `<div class="cam" data-cam="${i}">${labels ? `<span class="tag">${esc(String(cam.name || '').toUpperCase())}</span>` : ''}<span class="play">${svg(I.play)}Antippen</span><span class="ts" id="cts${i}"></span></div>`).join('')}</div>` : ''}
+      </div>` : cams.length ? `<div class="c"><h3>Kameras</h3><div class="duo n${cams.length}" style="margin-top:0">${cams.map((cam, i) => `<div class="cam" data-cam="${i}">${labels ? `<span class="tag">${esc(String(cam.name || '').toUpperCase())}</span>` : ''}<span class="play">${svg(I.play)}Antippen</span><span class="ts" id="cts${i}"></span></div>`).join('')}</div></div>` : '',
       actions: this._actions.length ? `<div class="c"><h3>Schnell<span class="r">antippen</span></h3><div class="acts">${this._actions.map((a, i) => `<button class="act" data-act="${i}" style="${a.wide ? 'grid-column:span 2' : ''}">${icon(a.icon, a.entity ? 'bulb' : 'power')}<span data-lbl>${esc(a.name || a.entity || '')}</span></button>`).join('')}</div></div>` : '',
-      events: c.events === false ? '' : `<div class="c" id="evc" hidden><h3>Termine<span class="r">alle Kalender</span></h3><div id="evrows"></div></div>`,
+      events: c.events === false ? '' : `<div class="c" id="evc" hidden><h3>Termine<span class="r">nächste ${Number((c.events || {}).count) || 3}</span></h3><div id="evrows"></div></div>`,
       sensors: this._sensors.length ? `<div class="c"><h3>Türen &amp; Bewegung<span class="r" id="sall"></span></h3><div class="grid2" id="srows"></div></div>` : '',
       trips: c.trips === false ? '' : `<div class="c" id="tripc" hidden><h3>Fahrzeit ab Home<span class="r">jetzt · zu üblich</span></h3><div id="trows"></div></div>`,
       fuel: c.fuel === false ? '' : `<div class="c" id="fuelc" hidden><h3 id="fuelh"></h3><div class="fuel" id="frows"></div><div class="hint" id="fhint"></div></div>`,
@@ -808,12 +818,12 @@ class HaMobilCard extends HTMLElement {
 
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="wrap">
       <div class="c"><div class="head"><div class="badge" id="badge"></div><div class="htxt"><div class="ttl" id="ttl"></div><div class="sub" id="sub"></div></div>
-        <div class="time"><small id="tdate"></small><b class="num" id="tclock"></b></div></div><div class="chips" id="chips"></div></div>
+        ${c.clock === true ? '<div class="time"><small id="tdate"></small><b class="num" id="tclock"></b></div>' : ''}</div><div class="chips" id="chips"></div></div>
       ${order.map((k) => sec[k] || '').join('')}
       <div class="foot">${TAG} ${VERSION}</div>
     </div>
     <div class="over" id="over" hidden>
-      <div class="ocam" id="ocam"></div><div class="shade"></div>
+      <div class="ocam" id="ocam" data-cam="over"><span class="play">${svg(I.play)}Antippen für Livebild</span></div><div class="shade"></div>
       <div class="top"><div class="bell">${svg(I.bell)}</div><div><h2 id="otitle"></h2><p id="osub"></p></div><button class="x" id="oclose" aria-label="Schließen">${svg(I.close)}</button></div>
       <div class="panel">
         ${door && door.open ? `<div class="slide" id="slide"><div class="k" id="knob">${svg(I.key)}</div><span id="slbl">Zum Öffnen schieben →</span></div>` : ''}
@@ -853,7 +863,7 @@ class HaMobilCard extends HTMLElement {
         const cfg = { type: 'custom:webrtc-camera', muted, ui: false, intersection: 0, style: WEBRTC_STYLE };
         if (cam.stream) cfg.url = cam.stream;
         if (cam.camera) cfg.entity = cam.camera;
-        if (cam.camera && cam.stream) cfg.poster = cam.camera;
+        if (cam.camera) cfg.poster = cam.camera;
         el.setConfig(cfg);
         el.hass = this._hass;
         this._lives.push(el);
@@ -877,6 +887,7 @@ class HaMobilCard extends HTMLElement {
       return null;
     }
     el.classList.add('live');
+    box._t0 = Date.now();
     box.prepend(el);
     return el;
   }
@@ -926,7 +937,36 @@ class HaMobilCard extends HTMLElement {
     const act = find('act');
     if (act) return this._onAction(act, this._actions[Number(act.dataset.act)]);
     const cam = find('cam');
+    // iPhone (z. B. Stromsparmodus) startet Videos nicht von selbst: Antippen startet sie.
+    if (cam && cam.classList.contains('paused') && this._playIn(cam)) return;
     if (cam && cam.dataset.cam === 'door') this._openOver('door');
+  }
+
+  _videoIn(box) {
+    const el = box && box.querySelector('webrtc-camera');
+    if (!el) return null;
+    return el.video || (el.shadowRoot && el.shadowRoot.querySelector('video')) || null;
+  }
+
+  _playIn(box) {
+    const v = this._videoIn(box);
+    if (!v) return false;
+    if (box.dataset.cam !== 'over') v.muted = true;
+    const p = v.play();
+    if (p && p.catch) p.catch(() => {});
+    box.classList.remove('paused');
+    return true;
+  }
+
+  /** Steht ein Livebild still (kein Autoplay), Hinweis „Antippen“ zeigen. */
+  _checkPaused() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    root.querySelectorAll('.cam, .ocam').forEach((box) => {
+      const v = this._videoIn(box);
+      if (v && v.controls) v.controls = false; // kein großer iOS-Play-Knopf, eigener Hinweis
+      box.classList.toggle('paused', !!(v && v.paused && !v.ended && (Date.now() - (box._t0 || (box._t0 = Date.now()))) > 2500));
+    });
   }
 
   _onAction(btn, a) {
@@ -987,7 +1027,9 @@ class HaMobilCard extends HTMLElement {
     const d = this._config.door;
     if (!d || !this._built) return;
     const o = this._el;
-    o.ocam.innerHTML = '';
+    [...o.ocam.children].forEach((n) => { if (!n.classList.contains('play')) n.remove(); });
+    o.ocam._t0 = 0;
+    o.ocam.classList.remove('paused');
     this._lives = this._lives.filter((el) => el.isConnected);
     this._pictures = this._pictures.filter((el) => el.isConnected);
     this._mount(o.ocam, d, { live: true, muted: false });
@@ -1004,7 +1046,9 @@ class HaMobilCard extends HTMLElement {
     const o = this._el;
     if (!o || !o.over) return;
     o.over.hidden = true;
-    o.ocam.innerHTML = '';
+    [...o.ocam.children].forEach((n) => { if (!n.classList.contains('play')) n.remove(); });
+    o.ocam._t0 = 0;
+    o.ocam.classList.remove('paused');
     if (/klingel/i.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   }
 
@@ -1093,8 +1137,8 @@ class HaMobilCard extends HTMLElement {
     const dark = c.theme === 'dark' || (c.theme === 'auto' && h.themes && h.themes.darkMode);
     this.setAttribute('data-theme', dark ? 'dark' : 'light');
     const d = new Date(now);
-    e.tdate.textContent = `${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`;
-    e.tclock.textContent = hhmm(d);
+    if (e.tdate) e.tdate.textContent = `${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`;
+    if (e.tclock) e.tclock.textContent = hhmm(d);
 
     // Klingel
     const door = c.door || {};
