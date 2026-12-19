@@ -76,6 +76,8 @@ cards:
 | `fuel` | `false` oder `fuel` (`e10`, `e5`, `diesel`), `favorite` (Text aus Name/Straße oder Entität), `liters` (60), `count` (ab 2: Liste der günstigsten geöffneten, Favorit immer dabei) |
 | `weather` | Wetter-Entität, Standard die erste `weather.*`; `false` blendet aus |
 | `energy` | `pv`, `house`, `battery` (%), `grid` (positiv = Bezug) |
+| `clock` | `true` zeigt Datum und Uhrzeit oben rechts im Kopf (Standard: aus, das Handy zeigt die Uhr schon) |
+| `labels` | `true` zeigt Namen und „LIVE“ auf den Kamerabildern (Standard: ohne Beschriftung) |
 | `order` | Reihenfolge der Bereiche, Standard `[door, sensors, actions, events, trips, fuel, weather, energy]` |
 
 ## Klingel als Mitteilung aufs iPhone
