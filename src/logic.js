@@ -93,6 +93,27 @@ export function headStatus(rows, { ringAt = null, now, ringInSub = false }) {
 }
 
 /** Melderliste: aus der Konfiguration, sonst aus Türstation und Kameras abgeleitet. */
+/** Personen aus config.people (person.*), nur ausdrücklich eingetragene. */
+export function peopleList(config) {
+  return Array.isArray(config.people) ? config.people.map(toEntry).filter((e) => e && e.entity) : [];
+}
+
+/** Ort einer Person: „Zuhause“, Zonenname, „Unterwegs“ oder „kein Standort“, dazu „seit …“. */
+export function personStatus(st, now) {
+  if (!st || BAD.has(String(st.state).toLowerCase())) return { text: 'kein Standort', since: '', tone: 'off', home: false };
+  const s = String(st.state);
+  const home = s === 'home';
+  const text = home ? 'Zuhause' : s === 'not_home' ? 'Unterwegs' : s;
+  let since = '';
+  const t = Date.parse(st.last_changed);
+  if (Number.isFinite(t) && t <= now) {
+    const d = new Date(t);
+    const days = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+    since = days === 0 ? `seit ${hhmm(d)}` : days === 1 ? `seit gestern ${hhmm(d)}` : days < 7 ? `seit ${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()]}` : '';
+  }
+  return { text, since, tone: home ? 'good' : s === 'not_home' ? '' : 'zone', home };
+}
+
 export function sensorList(config) {
   if (Array.isArray(config.sensors)) return config.sensors.map(toEntry).filter((e) => e && e.entity);
   const out = [];

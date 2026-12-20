@@ -8,6 +8,7 @@ const scene = (sky, ground, door) => `data:image/svg+xml;utf8,${encodeURICompone
 
 export const CONFIG = {
   theme: 'auto',
+  people: ['person.anna', 'person.ben', 'person.carla', 'person.david'],
   door: {
     name: 'Haustür',
     camera: 'camera.haustuer',
@@ -56,6 +57,10 @@ export function makeHass({ dark = false, open = false } = {}) {
   add('light.eingang', 'off');
   add('light.garten', 'on', {}, 20 * 60000);
   add('input_boolean.abwesend', 'off');
+  add('person.anna', 'home', { friendly_name: 'Anna' }, 3 * HOUR);
+  add('person.ben', 'not_home', { friendly_name: 'Ben' }, 50 * 60000);
+  add('person.carla', 'Schule', { friendly_name: 'Carla' }, 2.5 * HOUR);
+  add('person.david', 'unknown', { friendly_name: 'David' });
   add('cover.wohnzimmer', 'open');
   add('binary_sensor.haustuer_kontakt', 'off', { device_class: 'door' }, 3 * HOUR);
   add('binary_sensor.terrassentuer_kontakt', open ? 'on' : 'off', { device_class: 'door' }, open ? 12 * 60000 : 5 * HOUR);
