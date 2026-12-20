@@ -19,6 +19,7 @@ Gleiches Aussehen wie die Wall-Panel-Karten (`ha-start2-card`, `ha-weather-card`
 - **Schnell:** frei belegbare Knöpfe. Ohne Angabe: Rollläden zu/auf und alle Lichter aus, sofern es Rollläden und Lichter gibt. Knöpfe, die viel auf einmal schalten, brauchen ein zweites Antippen.
 - **Termine:** die nächsten 3 Termine über alle Kalender hinweg.
 - **Türen & Bewegung:** alle Melder auf einen Blick, offene Türen rot.
+- **Familie:** wer ist zu Hause, wer unterwegs oder in einer Zone (Schule, Arbeit …) und seit wann.
 - **Fahrzeit ab Home:** die drei nächsten Waze-Ziele (Autobahnkreuze ausgenommen), mit Abweichung vom Üblichen aus der Statistik der letzten 4 Wochen.
 - **Tanken:** Lieblingstankstelle und günstigste geöffnete (Tankerkönig), Preis für eine Tankfüllung.
 - **Wetter (nur mit `weather: true`):** Temperatur, Aussagesatz („Ab 13:00 Regen“) und Regen der nächsten 12 Stunden.
@@ -78,7 +79,8 @@ cards:
 | `energy` | `pv`, `house`, `battery` (%), `grid` (positiv = Bezug) |
 | `clock` | `true` zeigt Datum und Uhrzeit oben rechts im Kopf (Standard: aus, das Handy zeigt die Uhr schon) |
 | `labels` | `true` zeigt Namen und „LIVE“ auf den Kamerabildern (Standard: ohne Beschriftung) |
-| `order` | Reihenfolge der Bereiche, Standard `[door, sensors, actions, events, trips, fuel, weather, energy]` |
+| `people` | Liste von `person.*` (oder `{entity, name}`): Bereich „Familie“ mit Ort (Zuhause, Zone, Unterwegs) und seit wann. Ohne Liste kein Bereich |
+| `order` | Reihenfolge der Bereiche, Standard `[door, sensors, people, actions, events, trips, fuel, weather, energy]` |
 
 ## Klingel als Mitteilung aufs iPhone
 

@@ -98,3 +98,15 @@ test('Termine: nächste 3 über alle Kalender, Müllkalender ausgenommen', () =>
   assert.deepEqual(ev.map((e) => e.title), ['heute ganztägig', 'läuft', 'morgen']);
   assert.equal(dayLabel(new Date(now + 86400000), now), 'Morgen');
 });
+
+test('personStatus: Zuhause, Unterwegs, Zone, kein Standort', async () => {
+  const { personStatus, peopleList } = await import('../src/logic.js');
+  const now = new Date(2026, 11, 18, 10, 0).getTime();
+  const at = (h, m) => new Date(2026, 11, 18, h, m).toISOString();
+  assert.deepEqual(personStatus({ state: 'home', last_changed: at(7, 5) }, now), { text: 'Zuhause', since: 'seit 07:05', tone: 'good', home: true });
+  assert.equal(personStatus({ state: 'not_home', last_changed: at(9, 10) }, now).text, 'Unterwegs');
+  assert.equal(personStatus({ state: 'Schule', last_changed: new Date(2026, 11, 17, 18, 0).toISOString() }, now).since, 'seit gestern 18:00');
+  assert.equal(personStatus({ state: 'unknown' }, now).text, 'kein Standort');
+  assert.deepEqual(peopleList({ people: ['person.a', { entity: 'person.b', name: 'B' }] }), [{ entity: 'person.a' }, { entity: 'person.b', name: 'B' }]);
+  assert.deepEqual(peopleList({}), []);
+});

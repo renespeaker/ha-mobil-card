@@ -95,6 +95,27 @@ function headStatus(rows, { ringAt = null, now, ringInSub = false }) {
 }
 
 /** Melderliste: aus der Konfiguration, sonst aus Türstation und Kameras abgeleitet. */
+/** Personen aus config.people (person.*), nur ausdrücklich eingetragene. */
+function peopleList(config) {
+  return Array.isArray(config.people) ? config.people.map(toEntry).filter((e) => e && e.entity) : [];
+}
+
+/** Ort einer Person: „Zuhause“, Zonenname, „Unterwegs“ oder „kein Standort“, dazu „seit …“. */
+function personStatus(st, now) {
+  if (!st || BAD.has(String(st.state).toLowerCase())) return { text: 'kein Standort', since: '', tone: 'off', home: false };
+  const s = String(st.state);
+  const home = s === 'home';
+  const text = home ? 'Zuhause' : s === 'not_home' ? 'Unterwegs' : s;
+  let since = '';
+  const t = Date.parse(st.last_changed);
+  if (Number.isFinite(t) && t <= now) {
+    const d = new Date(t);
+    const days = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+    since = days === 0 ? `seit ${hhmm(d)}` : days === 1 ? `seit gestern ${hhmm(d)}` : days < 7 ? `seit ${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()]}` : '';
+  }
+  return { text, since, tone: home ? 'good' : s === 'not_home' ? '' : 'zone', home };
+}
+
 function sensorList(config) {
   if (Array.isArray(config.sensors)) return config.sensors.map(toEntry).filter((e) => e && e.entity);
   const out = [];
@@ -513,7 +534,7 @@ function kw(state) {
 const kwText = (v) => (v === null ? '–' : `${(Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)).toString().replace('.', ',')} kW`);
 
 
-const VERSION = '0.1.5';
+const VERSION = '0.1.6';
 const TAG = 'ha-mobil-card';
 
 const I = {
@@ -617,6 +638,15 @@ h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font
 .st.good span{color:var(--good);font-weight:600}
 .st.bad{box-shadow:inset 0 0 0 1.5px var(--bad)}.st.bad span{color:var(--bad);font-weight:600}.st.bad .ico{color:var(--bad)}
 .st.warn span{color:var(--warn);font-weight:600}
+.ppl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pp{background:var(--inner);border-radius:10px;padding:9px 10px;display:flex;align-items:center;gap:9px;min-width:0}
+.pp .av{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--muted);background:var(--card) center/cover no-repeat;box-shadow:0 0 0 2px var(--line)}
+.pp.good .av{box-shadow:0 0 0 2px var(--good)}
+.pp div:last-child{min-width:0}
+.pp b{font-size:13.5px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp span{font-size:12px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp.good span.w{color:var(--good);font-weight:600}.pp.zone span.w{color:var(--text);font-weight:600}
+.pp.off{opacity:.6}
 .st.motion .ico{color:var(--motion);background:color-mix(in srgb,var(--motion) 16%,var(--card))}
 .st.motion span{color:var(--motion);font-weight:600}
 /* Knöpfe */
@@ -795,6 +825,7 @@ class HaMobilCard extends HTMLElement {
     const labels = c.labels === true;
     this._actions = actionList(h, c);
     this._sensors = sensorList(c);
+    this._people = peopleList(c);
     const doorBtns = [];
     if (door && door.open) doorBtns.push(`<button class="btn primary" data-do="open">${svg(I.key)}Öffnen</button>`);
     if (door && door.light) doorBtns.push(`<button class="btn" data-do="light" id="dlight">${svg(I.bulb)}Licht</button>`);
@@ -808,13 +839,14 @@ class HaMobilCard extends HTMLElement {
       </div>` : cams.length ? `<div class="c"><h3>Kameras</h3><div class="duo n${cams.length}" style="margin-top:0">${cams.map((cam, i) => `<div class="cam" data-cam="${i}">${labels ? `<span class="tag">${esc(String(cam.name || '').toUpperCase())}</span>` : ''}<span class="play">${svg(I.play)}Antippen</span><span class="ts" id="cts${i}"></span></div>`).join('')}</div></div>` : '',
       actions: this._actions.length ? `<div class="c"><h3>Schnell<span class="r">antippen</span></h3><div class="acts">${this._actions.map((a, i) => `<button class="act" data-act="${i}" style="${a.wide ? 'grid-column:span 2' : ''}">${icon(a.icon, a.entity ? 'bulb' : 'power')}<span data-lbl>${esc(a.name || a.entity || '')}</span></button>`).join('')}</div></div>` : '',
       events: c.events === false ? '' : `<div class="c" id="evc" hidden><h3>Termine<span class="r">nächste ${Number((c.events || {}).count) || 3}</span></h3><div id="evrows"></div></div>`,
+      people: this._people.length ? `<div class="c"><h3>Familie<span class="r" id="pall"></span></h3><div class="ppl" id="prows"></div></div>` : '',
       sensors: this._sensors.length ? `<div class="c"><h3>Türen &amp; Bewegung<span class="r" id="sall"></span></h3><div class="grid2" id="srows"></div></div>` : '',
       trips: c.trips === false ? '' : `<div class="c" id="tripc" hidden><h3>Fahrzeit ab Home<span class="r">jetzt · zu üblich</span></h3><div id="trows"></div></div>`,
       fuel: c.fuel === false ? '' : `<div class="c" id="fuelc" hidden><h3 id="fuelh"></h3><div class="fuel" id="frows"></div><div class="hint" id="fhint"></div></div>`,
       weather: !c.weather ? '' : `<div class="c" id="wxc" hidden><h3>Wetter<span class="r">Regen 12 Std.</span></h3><div class="wx"><div id="wxi"></div><div class="t num" id="wxt"></div><p id="wxs"></p></div><div class="rain" id="wxr"></div><div class="rx"><span>jetzt</span><span>+6 Std.</span><span>+12 Std.</span></div></div>`,
       energy: c.energy ? `<div class="c"><h3>Energie<span class="r" id="enr"></span></h3><div class="en" id="enrows"></div></div>` : '',
     };
-    const order = Array.isArray(c.order) ? c.order : ['door', 'sensors', 'actions', 'events', 'trips', 'fuel', 'weather', 'energy'];
+    const order = Array.isArray(c.order) ? c.order : ['door', 'sensors', 'people', 'actions', 'events', 'trips', 'fuel', 'weather', 'energy'];
 
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="wrap">
       <div class="c"><div class="head"><div class="badge" id="badge"></div><div class="htxt"><div class="ttl" id="ttl"></div><div class="sub" id="sub"></div></div>
@@ -835,7 +867,7 @@ class HaMobilCard extends HTMLElement {
     const root = this.shadowRoot;
     const $ = (id) => root.getElementById(id);
     this._el = {};
-    for (const id of ['badge', 'ttl', 'sub', 'tdate', 'tclock', 'chips', 'dring', 'dlight', 'srows', 'sall', 'tripc', 'trows', 'fuelc', 'fuelh', 'frows', 'fhint', 'wxc', 'wxi', 'wxt', 'wxs', 'wxr', 'enrows', 'enr', 'evc', 'evrows', 'over', 'ocam', 'otitle', 'osub', 'slide', 'knob', 'slbl', 'olight']) this._el[id] = $(id);
+    for (const id of ['badge', 'ttl', 'sub', 'tdate', 'tclock', 'chips', 'dring', 'dlight', 'srows', 'sall', 'prows', 'pall', 'tripc', 'trows', 'fuelc', 'fuelh', 'frows', 'fhint', 'wxc', 'wxi', 'wxt', 'wxs', 'wxr', 'enrows', 'enr', 'evc', 'evrows', 'over', 'ocam', 'otitle', 'osub', 'slide', 'knob', 'slbl', 'olight']) this._el[id] = $(id);
     this._cams = { door };
     cams.forEach((cam, i) => (this._cams[i] = cam));
     root.querySelectorAll('.wrap [data-cam]').forEach((box) => this._mount(box, this._cams[box.dataset.cam], { live: box.dataset.cam === 'door' ? door.live !== false : !!this._cams[box.dataset.cam].live }));
@@ -1157,6 +1189,16 @@ class HaMobilCard extends HTMLElement {
       e.srows.innerHTML = rows.map((r) => `<div class="st ${r.st.tone}"><div class="ico">${svg(sensorIcon(r))}</div><div><b>${esc(r.name)}</b><span>${esc(r.st.text)}</span></div></div>`).join('');
       const open = rows.filter((r) => r.st.kind === 'contact' && r.st.active).length;
       e.sall.textContent = rows.some((r) => r.st.kind === 'contact') ? (open ? `${open} offen` : 'alles zu') : '';
+    }
+    if (e.prows) {
+      const ps = this._people.map((p) => {
+        const st = h.states[p.entity];
+        const name = p.name || (st && st.attributes.friendly_name) || p.entity;
+        return { name, pic: st && st.attributes.entity_picture, s: personStatus(st, now) };
+      });
+      e.prows.innerHTML = ps.map((p) => `<div class="pp ${p.s.tone}"><div class="av"${p.pic ? ` style="background-image:url('${esc(p.pic)}')"` : ''}>${p.pic ? '' : esc(p.name.charAt(0).toUpperCase())}</div><div><b>${esc(p.name)}</b><span class="w">${esc(p.s.text)}</span>${p.s.since ? `<span>${esc(p.s.since)}</span>` : ''}</div></div>`).join('');
+      const n = ps.filter((p) => p.s.home).length;
+      e.pall.textContent = n === ps.length ? 'alle zu Hause' : n ? `${n} zu Hause` : 'niemand zu Hause';
     }
     const hs = headStatus(rows, { ringAt, now, ringInSub: !door.camera && !door.stream });
     e.badge.className = `badge ${hs.tone}`;
