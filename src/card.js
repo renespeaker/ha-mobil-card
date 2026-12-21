@@ -4,7 +4,7 @@ import {
   rainText, CONDITIONS, kw, kwText, wasteFromCalendar, calendarList, nextEvents, dayLabel, peopleList, personStatus,
 } from './logic.js';
 
-const VERSION = '0.1.7';
+const VERSION = '0.1.8';
 const TAG = 'ha-mobil-card';
 
 const I = {
@@ -26,6 +26,8 @@ const I = {
   info: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20z',
   star: 'm12 2 3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z',
   play: 'M8 5v14l11-7z',
+  sound: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z',
+  mute: 'M3 9v6h4l5 5V4L7 9H3zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z',
   full: 'M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z',
   close: 'M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z',
   power: 'M13 3h-2v10h2zm4.8 2.2-1.4 1.4A7 7 0 1 1 7.6 6.6L6.2 5.2A9 9 0 1 0 17.8 5.2z',
@@ -204,6 +206,8 @@ h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font
 .over .bell svg{width:24px;height:24px}
 .over h2{font-size:20px;font-weight:800;text-shadow:0 1px 6px rgba(0,0,0,.6)}
 .over .top p{font-size:13px;opacity:.8;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.over .snd{margin-left:auto}.over .snd + .x{margin-left:0}
+.over .snd.on{background:#F2B544;color:#1d1240}
 .over .x{margin-left:auto;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;color:#fff}
 .over .shade{position:absolute;left:0;right:0;top:0;height:140px;background:linear-gradient(rgba(0,0,0,.6),transparent);z-index:1;pointer-events:none}
 .over .panel{background:#121a20;border-radius:22px 22px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 18px);margin-top:-22px;position:relative;z-index:2}
@@ -331,7 +335,7 @@ class HaMobilCard extends HTMLElement {
     </div>
     <div class="over" id="over" hidden>
       <div class="ocam" id="ocam" data-cam="over"><span class="play">${svg(I.play)}Antippen für Livebild</span><span class="zh" id="ozh">Tippen: ganzes Bild / füllend</span></div><div class="shade"></div>
-      <div class="top"><div class="bell" id="obell">${svg(I.bell)}</div><div><h2 id="otitle"></h2><p id="osub"></p></div><button class="x" id="oclose" aria-label="Schließen">${svg(I.close)}</button></div>
+      <div class="top"><div class="bell" id="obell">${svg(I.bell)}</div><div><h2 id="otitle"></h2><p id="osub"></p></div><button class="x snd" id="osnd" aria-label="Ton"></button><button class="x" id="oclose" aria-label="Schließen">${svg(I.close)}</button></div>
       <div class="panel">
         ${door && door.open ? `<div class="slide door-only" id="slide"><div class="k" id="knob">${svg(I.key)}</div><span id="slbl">Zum Öffnen schieben →</span></div>` : ''}
         <div class="rb" id="orb">${door && door.light ? `<button class="door-only" data-do="light" id="olight">${svg(I.bulb)}Licht</button>` : ''}${door && door.night ? `<button class="door-only" data-do="night">${svg(I.moon)}Nachtsicht</button>` : ''}<button id="oclose2">${svg(I.close)}Schließen</button></div>
@@ -342,7 +346,7 @@ class HaMobilCard extends HTMLElement {
     const root = this.shadowRoot;
     const $ = (id) => root.getElementById(id);
     this._el = {};
-    for (const id of ['badge', 'ttl', 'sub', 'tdate', 'tclock', 'chips', 'dring', 'dlight', 'srows', 'sall', 'prows', 'pall', 'tripc', 'trows', 'fuelc', 'fuelh', 'frows', 'fhint', 'wxc', 'wxi', 'wxt', 'wxs', 'wxr', 'enrows', 'enr', 'evc', 'evrows', 'over', 'ocam', 'otitle', 'osub', 'obell', 'ozh', 'orb', 'slide', 'knob', 'slbl', 'olight']) this._el[id] = $(id);
+    for (const id of ['badge', 'ttl', 'sub', 'tdate', 'tclock', 'chips', 'dring', 'dlight', 'srows', 'sall', 'prows', 'pall', 'tripc', 'trows', 'fuelc', 'fuelh', 'frows', 'fhint', 'wxc', 'wxi', 'wxt', 'wxs', 'wxr', 'enrows', 'enr', 'evc', 'evrows', 'over', 'ocam', 'otitle', 'osub', 'osnd', 'obell', 'ozh', 'orb', 'slide', 'knob', 'slbl', 'olight']) this._el[id] = $(id);
     this._cams = { door };
     cams.forEach((cam, i) => (this._cams[i] = cam));
     root.querySelectorAll('.wrap [data-cam]').forEach((box) => this._mount(box, this._cams[box.dataset.cam], { live: box.dataset.cam === 'door' ? door.live !== false : !!this._cams[box.dataset.cam].live }));
@@ -353,6 +357,7 @@ class HaMobilCard extends HTMLElement {
     }
     root.addEventListener('click', (ev) => this._onClick(ev));
     $('oclose').addEventListener('click', () => this._closeOver());
+    $('osnd').addEventListener('click', () => this._toggleSound());
     $('oclose2').addEventListener('click', () => this._closeOver());
     if (this._el.slide) this._wireSlide();
     this._ringSeen = door && door.doorbell ? eventTime(h.states[door.doorbell]) : null;
@@ -451,6 +456,27 @@ class HaMobilCard extends HTMLElement {
     if (cam && /^\d+$/.test(cam.dataset.cam)) this._openOver('cam', Number(cam.dataset.cam));
   }
 
+  /** Ton im Vollbild an/aus. Antippen ist eine Nutzer-Geste, damit lässt iOS den Ton zu. */
+  _toggleSound(force) {
+    const o = this._el;
+    const v = this._videoIn(o.ocam);
+    const on = force !== undefined ? force : !(v && !v.muted);
+    if (v) {
+      v.muted = !on;
+      if (on) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+    }
+    this._sndIcon(on);
+  }
+
+  _sndIcon(on) {
+    const o = this._el;
+    if (o.osnd._on === on) return;
+    o.osnd._on = on;
+    o.osnd.classList.toggle('on', on);
+    o.osnd.innerHTML = svg(on ? I.sound : I.mute);
+    o.osnd.setAttribute('aria-label', on ? 'Ton aus' : 'Ton an');
+  }
+
   /** Vollbild: Video ganz zeigen (contain) oder füllend (cover). */
   _fitOver() {
     const o = this._el;
@@ -484,6 +510,7 @@ class HaMobilCard extends HTMLElement {
     root.querySelectorAll('.cam, .ocam').forEach((box) => {
       const v = this._videoIn(box);
       if (v && v.controls) v.controls = false; // kein großer iOS-Play-Knopf, eigener Hinweis
+      if (v && box === this._el.ocam) this._sndIcon(!v.muted);
       box.classList.toggle('paused', !!(v && v.paused && !v.ended && (Date.now() - (box._t0 || (box._t0 = Date.now()))) > 2500));
     });
   }
@@ -553,7 +580,9 @@ class HaMobilCard extends HTMLElement {
     this._lives = this._lives.filter((el) => el.isConnected);
     this._pictures = this._pictures.filter((el) => el.isConnected);
     o.ocam.classList.remove('fill');
+    // Terrassen starten stumm (iOS spielt sonst nicht automatisch ab); Ton per Knopf oben.
     this._mount(o.ocam, d, { live: true, muted: isCam, fit: 'contain' });
+    this._sndIcon(!isCam);
     o.over.classList.toggle('camv', isCam);
     o.obell.innerHTML = svg(isCam ? I.full : I.bell);
     const vis = isCam ? 1 : o.orb.children.length;
