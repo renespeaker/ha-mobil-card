@@ -18,6 +18,7 @@ Gleiches Aussehen wie die Wall-Panel-Karten (`ha-start2-card`, `ha-weather-card`
 - **Haustür:** Livebild mit Öffnen, Licht und Nachtsicht, darunter bis zu zwei weitere Kameras klein mit Bewegung.
 - **Schnell:** frei belegbare Knöpfe. Ohne Angabe: Rollläden zu/auf und alle Lichter aus, sofern es Rollläden und Lichter gibt. Knöpfe, die viel auf einmal schalten, brauchen ein zweites Antippen.
 - **Termine:** die nächsten 3 Termine über alle Kalender hinweg.
+- **Vollbild:** Haustür antippen zeigt das ganze Bild mit Öffnen-Regler, Terrassen- und andere Kameras öffnen sich ebenfalls groß. Im Vollbild wechselt Antippen zwischen ganzem Bild und füllend.
 - **Türen & Bewegung:** alle Melder auf einen Blick, offene Türen rot.
 - **Familie:** wer ist zu Hause, wer unterwegs oder in einer Zone (Schule, Arbeit …) und seit wann.
 - **Fahrzeit ab Home:** die drei nächsten Waze-Ziele (Autobahnkreuze ausgenommen), mit Abweichung vom Üblichen aus der Statistik der letzten 4 Wochen.

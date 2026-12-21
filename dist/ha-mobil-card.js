@@ -534,7 +534,7 @@ function kw(state) {
 const kwText = (v) => (v === null ? '–' : `${(Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)).toString().replace('.', ',')} kW`);
 
 
-const VERSION = '0.1.6';
+const VERSION = '0.1.7';
 const TAG = 'ha-mobil-card';
 
 const I = {
@@ -616,6 +616,7 @@ h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font
 .ts.motion{background:var(--motion)}
 .fs{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:8px;background:rgba(0,0,0,.45);display:grid;place-items:center;color:#fff;z-index:1;pointer-events:none}
 .fs svg{width:16px;height:16px}
+.fs.sm{width:26px;height:26px;top:6px;right:6px}.fs.sm svg{width:14px;height:14px}
 .cam .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#fff;background:rgba(0,0,0,.55);padding:7px 12px;border-radius:20px;z-index:1;pointer-events:none;white-space:nowrap}
 .cam .play svg{width:14px;height:14px}
 .cam.paused .play{display:flex}
@@ -719,7 +720,11 @@ h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font
 .over{position:fixed;inset:0;z-index:9999;background:#05080a;color:#fff;display:flex;flex-direction:column;font-family:Inter,Roboto,system-ui,-apple-system,sans-serif}
 .over[hidden]{display:none}
 .over .ocam{position:relative;flex:1;min-height:0;background:#000}
-.over .ocam > .live{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.over .ocam > .live{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.over .ocam.fill > .live{object-fit:cover}
+.over .zh{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);font-size:12px;font-weight:600;color:#fff;background:rgba(0,0,0,.5);padding:5px 11px;border-radius:14px;z-index:1;pointer-events:none;white-space:nowrap}
+.over.camv .door-only{display:none}
+.over.camv .bell{background:rgba(255,255,255,.18);color:#fff}
 .over .ocam .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;align-items:center;gap:6px;font-size:14px;font-weight:600;color:#fff;background:rgba(0,0,0,.55);padding:9px 14px;border-radius:22px;z-index:1;pointer-events:none}
 .over .ocam .play svg{width:16px;height:16px}
 .over .ocam.paused .play{display:flex}
@@ -835,7 +840,7 @@ class HaMobilCard extends HTMLElement {
       door: door ? `<div class="c"><h3>${esc(door.name || 'Haustür')}<span class="r" id="dring"></span></h3>
         <div class="cam" data-cam="door" role="button" aria-label="Vollbild">${labels ? '<span class="tag"><i></i>LIVE</span>' : ''}<span class="play">${svg(I.play)}Antippen</span><span class="fs">${svg(I.full)}</span></div>
         ${doorBtns.length ? `<div class="btns n${doorBtns.length}">${doorBtns.join('')}</div>` : ''}
-        ${cams.length ? `<div class="duo n${cams.length}">${cams.map((cam, i) => `<div class="cam" data-cam="${i}">${labels ? `<span class="tag">${esc(String(cam.name || '').toUpperCase())}</span>` : ''}<span class="play">${svg(I.play)}Antippen</span><span class="ts" id="cts${i}"></span></div>`).join('')}</div>` : ''}
+        ${cams.length ? `<div class="duo n${cams.length}">${cams.map((cam, i) => `<div class="cam" data-cam="${i}">${labels ? `<span class="tag">${esc(String(cam.name || '').toUpperCase())}</span>` : ''}<span class="play">${svg(I.play)}Antippen</span><span class="ts" id="cts${i}"></span><span class="fs sm">${svg(I.full)}</span></div>`).join('')}</div>` : ''}
       </div>` : cams.length ? `<div class="c"><h3>Kameras</h3><div class="duo n${cams.length}" style="margin-top:0">${cams.map((cam, i) => `<div class="cam" data-cam="${i}">${labels ? `<span class="tag">${esc(String(cam.name || '').toUpperCase())}</span>` : ''}<span class="play">${svg(I.play)}Antippen</span><span class="ts" id="cts${i}"></span></div>`).join('')}</div></div>` : '',
       actions: this._actions.length ? `<div class="c"><h3>Schnell<span class="r">antippen</span></h3><div class="acts">${this._actions.map((a, i) => `<button class="act" data-act="${i}" style="${a.wide ? 'grid-column:span 2' : ''}">${icon(a.icon, a.entity ? 'bulb' : 'power')}<span data-lbl>${esc(a.name || a.entity || '')}</span></button>`).join('')}</div></div>` : '',
       events: c.events === false ? '' : `<div class="c" id="evc" hidden><h3>Termine<span class="r">nächste ${Number((c.events || {}).count) || 3}</span></h3><div id="evrows"></div></div>`,
@@ -855,19 +860,19 @@ class HaMobilCard extends HTMLElement {
       <div class="foot">${TAG} ${VERSION}</div>
     </div>
     <div class="over" id="over" hidden>
-      <div class="ocam" id="ocam" data-cam="over"><span class="play">${svg(I.play)}Antippen für Livebild</span></div><div class="shade"></div>
-      <div class="top"><div class="bell">${svg(I.bell)}</div><div><h2 id="otitle"></h2><p id="osub"></p></div><button class="x" id="oclose" aria-label="Schließen">${svg(I.close)}</button></div>
+      <div class="ocam" id="ocam" data-cam="over"><span class="play">${svg(I.play)}Antippen für Livebild</span><span class="zh" id="ozh">Tippen: ganzes Bild / füllend</span></div><div class="shade"></div>
+      <div class="top"><div class="bell" id="obell">${svg(I.bell)}</div><div><h2 id="otitle"></h2><p id="osub"></p></div><button class="x" id="oclose" aria-label="Schließen">${svg(I.close)}</button></div>
       <div class="panel">
-        ${door && door.open ? `<div class="slide" id="slide"><div class="k" id="knob">${svg(I.key)}</div><span id="slbl">Zum Öffnen schieben →</span></div>` : ''}
-        <div class="rb">${door && door.light ? `<button data-do="light" id="olight">${svg(I.bulb)}Licht</button>` : ''}${door && door.night ? `<button data-do="night">${svg(I.moon)}Nachtsicht</button>` : ''}<button id="oclose2">${svg(I.close)}Schließen</button></div>
-        <p class="rnote">${door && door.open ? 'Die Tür öffnet nur per Schieben, damit in der Tasche nichts aus Versehen passiert.' : ''}</p>
+        ${door && door.open ? `<div class="slide door-only" id="slide"><div class="k" id="knob">${svg(I.key)}</div><span id="slbl">Zum Öffnen schieben →</span></div>` : ''}
+        <div class="rb" id="orb">${door && door.light ? `<button class="door-only" data-do="light" id="olight">${svg(I.bulb)}Licht</button>` : ''}${door && door.night ? `<button class="door-only" data-do="night">${svg(I.moon)}Nachtsicht</button>` : ''}<button id="oclose2">${svg(I.close)}Schließen</button></div>
+        <p class="rnote door-only">${door && door.open ? 'Die Tür öffnet nur per Schieben, damit in der Tasche nichts aus Versehen passiert.' : ''}</p>
       </div>
     </div>`;
 
     const root = this.shadowRoot;
     const $ = (id) => root.getElementById(id);
     this._el = {};
-    for (const id of ['badge', 'ttl', 'sub', 'tdate', 'tclock', 'chips', 'dring', 'dlight', 'srows', 'sall', 'prows', 'pall', 'tripc', 'trows', 'fuelc', 'fuelh', 'frows', 'fhint', 'wxc', 'wxi', 'wxt', 'wxs', 'wxr', 'enrows', 'enr', 'evc', 'evrows', 'over', 'ocam', 'otitle', 'osub', 'slide', 'knob', 'slbl', 'olight']) this._el[id] = $(id);
+    for (const id of ['badge', 'ttl', 'sub', 'tdate', 'tclock', 'chips', 'dring', 'dlight', 'srows', 'sall', 'prows', 'pall', 'tripc', 'trows', 'fuelc', 'fuelh', 'frows', 'fhint', 'wxc', 'wxi', 'wxt', 'wxs', 'wxr', 'enrows', 'enr', 'evc', 'evrows', 'over', 'ocam', 'otitle', 'osub', 'obell', 'ozh', 'orb', 'slide', 'knob', 'slbl', 'olight']) this._el[id] = $(id);
     this._cams = { door };
     cams.forEach((cam, i) => (this._cams[i] = cam));
     root.querySelectorAll('.wrap [data-cam]').forEach((box) => this._mount(box, this._cams[box.dataset.cam], { live: box.dataset.cam === 'door' ? door.live !== false : !!this._cams[box.dataset.cam].live }));
@@ -885,14 +890,14 @@ class HaMobilCard extends HTMLElement {
   }
 
   /** Livebild (webrtc-camera) oder Bild aus Home Assistant in ein Feld setzen. */
-  _mount(box, cam, { live = true, muted = true } = {}) {
+  _mount(box, cam, { live = true, muted = true, fit = 'cover' } = {}) {
     if (!cam) return null;
     let el = null;
     // Nur ein go2rtc-Name, kein Bild aus Home Assistant: dann immer über WebRTC.
     if ((live || !(cam.camera || cam.image)) && customElements.get('webrtc-camera') && (cam.stream || cam.camera)) {
       el = document.createElement('webrtc-camera');
       try {
-        const cfg = { type: 'custom:webrtc-camera', muted, ui: false, intersection: 0, style: WEBRTC_STYLE };
+        const cfg = { type: 'custom:webrtc-camera', muted, ui: false, intersection: 0, style: fit === 'contain' ? WEBRTC_STYLE.replace('object-fit:cover', 'object-fit:contain') : WEBRTC_STYLE };
         if (cam.stream) cfg.url = cam.stream;
         if (cam.camera) cfg.entity = cam.camera;
         if (cam.camera) cfg.poster = cam.camera;
@@ -971,7 +976,19 @@ class HaMobilCard extends HTMLElement {
     const cam = find('cam');
     // iPhone (z. B. Stromsparmodus) startet Videos nicht von selbst: Antippen startet sie.
     if (cam && cam.classList.contains('paused') && this._playIn(cam)) return;
-    if (cam && cam.dataset.cam === 'door') this._openOver('door');
+    if (cam && cam.dataset.cam === 'door') return this._openOver('door');
+    if (cam && cam.dataset.cam === 'over') { cam.classList.toggle('fill'); this._fitOver(); return; }
+    if (cam && /^\d+$/.test(cam.dataset.cam)) this._openOver('cam', Number(cam.dataset.cam));
+  }
+
+  /** Vollbild: Video ganz zeigen (contain) oder füllend (cover). */
+  _fitOver() {
+    const o = this._el;
+    const v = this._videoIn(o.ocam);
+    if (v) v.style.objectFit = o.ocam.classList.contains('fill') ? 'cover' : 'contain';
+    clearTimeout(this._zhT);
+    o.ozh.hidden = false;
+    this._zhT = setTimeout(() => { o.ozh.hidden = true; }, 2500);
   }
 
   _videoIn(box) {
@@ -1055,18 +1072,26 @@ class HaMobilCard extends HTMLElement {
   }
 
   /** Vollbild der Haustür: bei Klingeln von selbst, sonst über Öffnen oder Antippen des Bildes. */
-  _openOver(reason) {
-    const d = this._config.door;
+  _openOver(reason, idx) {
+    const isCam = reason === 'cam';
+    const d = isCam ? (this._config.cameras || [])[idx] : this._config.door;
     if (!d || !this._built) return;
     const o = this._el;
-    [...o.ocam.children].forEach((n) => { if (!n.classList.contains('play')) n.remove(); });
+    [...o.ocam.children].forEach((n) => { if (!n.classList.contains('play') && !n.classList.contains('zh')) n.remove(); });
     o.ocam._t0 = 0;
     o.ocam.classList.remove('paused');
     this._lives = this._lives.filter((el) => el.isConnected);
     this._pictures = this._pictures.filter((el) => el.isConnected);
-    this._mount(o.ocam, d, { live: true, muted: false });
-    o.otitle.textContent = reason === 'ring' ? 'Es hat geklingelt' : d.name || 'Haustür';
-    o.osub.textContent = `${d.name || 'Haustür'} · ${hhmm(new Date(this._now()))} · live`;
+    o.ocam.classList.remove('fill');
+    this._mount(o.ocam, d, { live: true, muted: isCam, fit: 'contain' });
+    o.over.classList.toggle('camv', isCam);
+    o.obell.innerHTML = svg(isCam ? I.full : I.bell);
+    const vis = isCam ? 1 : o.orb.children.length;
+    o.orb.style.gridTemplateColumns = `repeat(${vis},1fr)`;
+    const fallback = isCam ? `Kamera ${idx + 1}` : 'Haustür';
+    o.otitle.textContent = reason === 'ring' ? 'Es hat geklingelt' : d.name || fallback;
+    o.osub.textContent = `${d.name || fallback} · ${hhmm(new Date(this._now()))} · live`;
+    this._fitOver();
     o.over.hidden = false;
     clearTimeout(this._overT);
     const secs = Number(d.popup_seconds !== undefined ? d.popup_seconds : 60);
@@ -1078,7 +1103,7 @@ class HaMobilCard extends HTMLElement {
     const o = this._el;
     if (!o || !o.over) return;
     o.over.hidden = true;
-    [...o.ocam.children].forEach((n) => { if (!n.classList.contains('play')) n.remove(); });
+    [...o.ocam.children].forEach((n) => { if (!n.classList.contains('play') && !n.classList.contains('zh')) n.remove(); });
     o.ocam._t0 = 0;
     o.ocam.classList.remove('paused');
     if (/klingel/i.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
